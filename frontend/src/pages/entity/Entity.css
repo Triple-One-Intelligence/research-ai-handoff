@@ -1,0 +1,49 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.entity-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Content area below header */
+.entity-content {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Main content — shifts based on panel state */
+.entity-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 2rem;
+  overflow: hidden;
+  transition: padding-right 0.3s ease;
+}
+
+/* When no history yet, keep the tray centered vertically */
+.entity-main--centered {
+  justify-content: center;
+  padding-top: 2rem;
+}
+
+/* Constrain content width for readability */
+.entity-main > * {
+  width: 100%;
+  max-width: 720px;
+}
+
+/* The small PromptTray sits below the scrollable history and must not shrink */
+.entity-main > .prompt-tray--small {
+  flex-shrink: 0;
+}

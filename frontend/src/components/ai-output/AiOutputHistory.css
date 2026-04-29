@@ -1,0 +1,26 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.ai-output-history {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.25rem 0.5rem 0.25rem 0;
+}
+
+.ai-output-history > * {
+  flex-shrink: 0;
+}
+
+/* Turn wrapper so the AiOutputBox and its optional DebugPanel stay visually grouped
+ * (no gap between them) while still keeping spacing between turns. */
+.ai-output-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}

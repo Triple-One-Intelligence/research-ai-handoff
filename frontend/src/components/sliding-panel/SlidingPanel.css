@@ -1,0 +1,90 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.sliding-panel {
+  position: relative;
+  background: #ffffff;
+  border-left: 1px solid #e5e7eb;
+  transition: width 0.3s ease, min-width 0.3s ease;
+  overflow: visible;
+  height: 100%;
+}
+
+.sliding-panel--open {
+  width: 380px;
+  min-width: 380px;
+}
+
+.sliding-panel--closed {
+  width: 0;
+  min-width: 0;
+  border-left: none;
+}
+
+.sliding-panel-content {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Toggle button on the left edge of the open panel (tab that sticks out) */
+.sliding-panel-toggle {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translate(-100%, -50%);
+  z-index: 1;
+  width: 1.5rem;
+  height: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-right: none;
+  border-radius: 4px 0 0 4px;
+  font-size: 1rem;
+  color: #6b7280;
+  cursor: pointer;
+  transition: background 0.2s;
+  box-shadow: -2px 0 4px rgba(0, 0, 0, 0.05);
+}
+
+.sliding-panel-toggle:hover {
+  background: #f0f9ff;
+  color: #4a90d9;
+}
+
+.sliding-panel--closed .sliding-panel-toggle {
+  display: none;
+}
+
+/* Tab button visible when panel is closed (fixed to right edge) */
+.sliding-panel-tab {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.5rem;
+  height: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-right: none;
+  border-radius: 4px 0 0 4px;
+  font-size: 1rem;
+  color: #6b7280;
+  cursor: pointer;
+  transition: background 0.2s;
+  box-shadow: -2px 0 4px rgba(0, 0, 0, 0.05);
+}
+
+.sliding-panel-tab:hover {
+  background: #f0f9ff;
+  color: #4a90d9;
+}

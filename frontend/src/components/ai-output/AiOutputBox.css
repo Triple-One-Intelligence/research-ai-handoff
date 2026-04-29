@@ -1,0 +1,179 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.ai-output-box-container {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  background-color: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+}
+
+.ai-output-box-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eaeaea;
+}
+
+.ai-output-box-header h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  color: #333;
+}
+
+.ai-output-box {
+  padding: 16px;
+  background-color: #f9f9f9;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  font-family: "Inter", system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #2c3e50;
+}
+
+.ai-output-box.errored {
+  border-color: #f5c2c2;
+  background-color: #fdf2f2;
+}
+
+.ai-output-box h1,
+.ai-output-box h2,
+.ai-output-box h3 {
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+  color: #1a2530;
+}
+
+.ai-output-box h1 { font-size: 1.3rem; }
+.ai-output-box h2 { font-size: 1.15rem; }
+.ai-output-box h3 { font-size: 1.05rem; }
+
+.ai-output-box p {
+  margin: 0.5em 0;
+}
+
+.ai-output-box ul,
+.ai-output-box ol {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+.ai-output-box li {
+  margin: 0.25em 0;
+}
+
+.ai-output-box a {
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.ai-output-box a:hover {
+  text-decoration: underline;
+}
+
+.ai-output-box strong {
+  color: #1a2530;
+}
+
+.ai-output-box code {
+  background-color: #e8e8e8;
+  padding: 0.15em 0.4em;
+  border-radius: 3px;
+  font-size: 0.9em;
+}
+
+.ai-output-box pre {
+  background-color: #e8e8e8;
+  padding: 0.75em;
+  border-radius: 4px;
+  overflow-x: auto;
+}
+
+.ai-output-box blockquote {
+  border-left: 3px solid #cbd5e1;
+  margin: 0.5em 0;
+  padding: 0.25em 1em;
+  color: #64748b;
+}
+
+.ai-output-box hr {
+  border: none;
+  border-top: 1px solid #e0e0e0;
+  margin: 1em 0;
+}
+
+.summary-box {
+  background-color: #eef4fb;
+  border-left: 3px solid #3b82f6;
+  border-radius: 4px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+}
+
+.summary-box ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.summary-box li {
+  margin: 0.2em 0;
+  color: #1e3a5f;
+}
+
+.summary-loading {
+  opacity: 0.6;
+}
+
+.summary-placeholder {
+  font-style: italic;
+  color: #4a6fa5;
+}
+
+.entity-mention {
+  background-color: #fef9c3;
+  border-radius: 3px;
+  padding: 0.05em 0.25em;
+  cursor: pointer;
+  font-style: normal;
+  border-bottom: 1.5px solid #ca8a04;
+  color: inherit;
+  transition: background-color 0.15s;
+}
+
+.entity-mention:hover {
+  background-color: #fde68a;
+}
+
+.entity-mention--organization {
+  background-color: #dbeafe;
+  border-bottom-color: #2563eb;
+}
+
+.entity-mention--organization:hover {
+  background-color: #bfdbfe;
+}
+
+.full-answer.generating::after {
+  content: "▋";
+  display: inline-block;
+  animation: blink 1s step-end infinite;
+  margin-left: 2px;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}

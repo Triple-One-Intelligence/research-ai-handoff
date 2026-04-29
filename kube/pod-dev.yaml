@@ -1,0 +1,150 @@
+# This program has been developed by students from the bachelor Computer Science at Utrecht
+# University within the Software Project course.
+# © Copyright Utrecht University (Department of Information and Computing Sciences)
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: research-ai-env
+data:
+  # --- FRONTEND ---
+  VITE_API_URL: "${VITE_API_URL}"
+
+  # --- NEO4J ---
+  REMOTE_NEO4J_URL: "${REMOTE_NEO4J_URL}"
+  REMOTE_NEO4J_USER: "${REMOTE_NEO4J_USER}"
+  REMOTE_NEO4J_PASS: "${REMOTE_NEO4J_PASS}"
+
+  # --- AI SERVICE ---
+  AI_SERVICE_URL: "${AI_SERVICE_URL}"
+
+  # --- APP ---
+  LOGLEVEL: "${LOGLEVEL}"
+  CORS_ORIGINS: "${CORS_ORIGINS}"
+
+  # --- CHAT MODEL ---
+  CHAT_MODEL: "${CHAT_MODEL}"
+  CHAT_MAX_TOKENS: "${CHAT_MAX_TOKENS}"
+  CHAT_CONTEXT_WINDOW: "${CHAT_CONTEXT_WINDOW}"
+
+  # --- EMBED MODEL ---
+  EMBED_MODEL: "${EMBED_MODEL}"
+  EMBED_DIMENSIONS: "${EMBED_DIMENSIONS}"
+  EMBED_NUM_GPU: "${EMBED_NUM_GPU}"
+  EMBED_CACHE_TTL_SECONDS: "${EMBED_CACHE_TTL_SECONDS}"
+  EMBED_CACHE_MAX_ENTRIES: "${EMBED_CACHE_MAX_ENTRIES}"
+  RAG_TIMING: "${RAG_TIMING}"
+
+  # --- HyDE ---
+  HYDE_MODEL: "${HYDE_MODEL}"
+
+  # --- VECTOR SEARCH ---
+  VECTOR_SIMILARITY_THRESHOLD: "${VECTOR_SIMILARITY_THRESHOLD}"
+
+  # --- DEBUG ---
+  PIPELINE_DEBUG: "${PIPELINE_DEBUG}"
+
+  # --- SCRIPTS ---
+  OPENALEX_MAILTO: "${OPENALEX_MAILTO}"
+
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: research-ai
+spec:
+  # Required for SSH tunnel access — tunneled ports (Neo4j, Ollama) land on the host's
+  # localhost and are unreachable from inside the pod without the shared network namespace.
+  hostNetwork: true
+  containers:
+    - name: api
+      image: research-ai-api:dev
+      env:
+        - name: PYTHONUNBUFFERED
+          value: "1"
+        - name: FORCE_COLOR
+          value: "1"
+      envFrom:
+        - configMapRef:
+            name: research-ai-env
+      volumeMounts:
+        - name: api-src
+          mountPath: /work
+      command: ["bash", "-lc"]
+      args:
+        - |
+          exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+    - name: frontend
+      image: docker.io/library/node:20-alpine
+      workingDir: /work
+      env:
+        - name: FORCE_COLOR
+          value: "1"
+      envFrom:
+        - configMapRef:
+            name: research-ai-env
+      volumeMounts:
+        - name: frontend-src
+          mountPath: /work
+        - name: frontend-node-modules
+          mountPath: /work/node_modules
+      command: ["sh","-lc"]
+      args:
+        - |
+          npm install
+          exec npm run dev -- --host 0.0.0.0 --port 5173
+
+    - name: caddy
+      image: docker.io/library/caddy:2-alpine
+      volumeMounts:
+        - name: caddy-data
+          mountPath: /data
+        - name: caddy-config
+          mountPath: /config
+        - name: caddyfile-dev
+          mountPath: /etc/caddy/Caddyfile
+          subPath: Caddyfile.dev
+          readOnly: true
+
+  volumes:
+    - name: api-src
+      hostPath:
+        path: ./api
+        type: Directory
+
+    - name: frontend-src
+      hostPath:
+        path: ./frontend
+        type: Directory
+
+    - name: frontend-node-modules
+      persistentVolumeClaim:
+        claimName: research-ai-modules-pvc
+
+    - name: caddy-data
+      hostPath:
+        path: ./.caddy/data
+        type: DirectoryOrCreate
+
+    - name: caddy-config
+      hostPath:
+        path: ./.caddy/config
+        type: DirectoryOrCreate
+
+    - name: caddyfile-dev
+      hostPath:
+        path: ./caddy
+        type: Directory
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: research-ai-modules-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

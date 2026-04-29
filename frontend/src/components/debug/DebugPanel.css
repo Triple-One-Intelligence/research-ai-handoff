@@ -1,0 +1,209 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+/* Matches the AiOutputBox card treatment (white card, soft shadow, 8px radius) so a
+ * turn + its debug panel read as a grouped unit. The app is pinned to light mode in
+ * index.css (color-scheme: light), so this panel stays light regardless of the OS
+ * theme — otherwise a dark-mode override here would clash with the light app around it. */
+.rag-debug {
+  --rag-bg: #ffffff;
+  --rag-border: #e0e0e0;
+  --rag-inner-bg: #f9f9f9;
+  --rag-text: #2c3e50;
+  --rag-muted: #64748b;
+  --rag-title: #1a2530;
+  --rag-accent: #2563eb;
+  --rag-section: #1a2530;
+  --rag-pub: #7a5a1a;
+  --rag-code-bg: #e8e8e8;
+  --rag-code-text: #1a2530;
+  --rag-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+
+  margin: 0;
+  padding: 12px 16px;
+  background: var(--rag-bg);
+  border: 1px solid var(--rag-border);
+  border-radius: 8px;
+  box-shadow: var(--rag-shadow);
+  color: var(--rag-text);
+  font-family: "Inter", system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.rag-debug > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--rag-title);
+  user-select: none;
+  list-style: none;
+  padding: 0.15rem 0;
+}
+
+.rag-debug > summary::-webkit-details-marker {
+  display: none;
+}
+
+.rag-debug > summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 1rem;
+  color: var(--rag-muted);
+  transition: transform 0.15s;
+}
+
+.rag-debug[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.rag-debug-sections {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-left: 1rem;
+}
+
+.rag-debug-sections > details > summary,
+.rag-debug-pub > summary {
+  cursor: pointer;
+  user-select: none;
+  padding: 0.12rem 0;
+  list-style: none;
+}
+
+.rag-debug-sections > details > summary::-webkit-details-marker,
+.rag-debug-pub > summary::-webkit-details-marker {
+  display: none;
+}
+
+.rag-debug-sections > details > summary::before,
+.rag-debug-pub > summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 0.9rem;
+  color: var(--rag-muted);
+  transition: transform 0.15s;
+}
+
+.rag-debug-sections > details[open] > summary::before,
+.rag-debug-pub[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.rag-debug-sections > details > summary {
+  color: var(--rag-section);
+  font-weight: 500;
+}
+
+.rag-debug-pub > summary {
+  color: var(--rag-pub);
+}
+
+.rag-debug pre {
+  margin: 0.35rem 0 0 0.9rem;
+  padding: 0.5rem 0.7rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--rag-code-text);
+  background: var(--rag-inner-bg);
+  border: 1px solid var(--rag-border);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+}
+
+.rag-debug-scroll {
+  max-height: 300px;
+  overflow: auto;
+}
+
+.rag-debug-pub {
+  margin-bottom: 0.3rem;
+}
+
+.rag-debug-pub pre {
+  font-size: 0.72rem;
+}
+
+.rag-debug-models {
+  font-size: 0.8rem;
+  border-collapse: collapse;
+  margin: 0.3rem 0 0.3rem 0.9rem;
+}
+
+.rag-debug-models td {
+  padding: 0.15rem 0.6rem 0.15rem 0;
+  vertical-align: top;
+}
+
+.rag-debug-models code {
+  background: var(--rag-code-bg);
+  color: var(--rag-code-text);
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+}
+
+/* Compact key-value grid used by the Retrieval gate and Timings sub-sections.
+ * Two columns, minimal padding — fits 6–8 rows in the panel without looking cramped. */
+.rag-debug-kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 0.8rem;
+  row-gap: 0.15rem;
+  margin: 0.3rem 0 0.3rem 0.9rem;
+  font-size: 0.78rem;
+}
+
+.rag-debug-kv dt { color: var(--rag-muted); }
+.rag-debug-kv dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* Per-row verdict chip used in the Retrieval gate's audit list. */
+.rag-debug-chip {
+  display: inline-block;
+  padding: 0.05rem 0.4rem;
+  border-radius: 3px;
+  font-size: 0.7rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.rag-debug-chip-kept     { background: #dcfce7; color: #14532d; }
+.rag-debug-chip-dropped  { background: #fee2e2; color: #7f1d1d; }
+.rag-debug-chip-muted    { background: #e5e7eb; color: #374151; }
+.rag-debug-chip-accent   { background: #dbeafe; color: #1e3a8a; }
+
+/* Status strip right under the summary — one row of pills summarising the RAG state
+ * (strategy, HyDE, year filter, language, embed cache). Always visible so devs don't
+ * have to expand a section to see the key signals. */
+.rag-debug-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0 0 0.55rem 0.9rem;
+}
+
+/* Compact single-row audit table — one row per vector candidate, score + verdict + title. */
+.rag-debug-audit {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  margin: 0.3rem 0 0.3rem 0.9rem;
+}
+.rag-debug-audit td {
+  padding: 0.15rem 0.5rem 0.15rem 0;
+  vertical-align: top;
+  border-bottom: 1px solid var(--rag-border);
+}
+.rag-debug-audit td:first-child { white-space: nowrap; }
+.rag-debug-audit .rag-debug-title {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--rag-text);
+}

@@ -1,0 +1,24 @@
+# This program has been developed by students from the bachelor Computer Science at Utrecht
+# University within the Software Project course.
+# © Copyright Utrecht University (Department of Information and Computing Sciences)
+
+[Unit]
+Description=Research AI API
+After=research-ai-neo4j.service
+Wants=research-ai-neo4j.service
+
+[Service]
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=0
+StartLimitBurst=0
+
+[Container]
+ContainerName=research-ai-api
+Image=research-ai-api:prod
+Network=research-ai-net
+
+EnvironmentFile=/etc/research-ai/research-ai-prod.env
+
+[Install]
+WantedBy=multi-user.target

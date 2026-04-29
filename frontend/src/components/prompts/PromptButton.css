@@ -1,0 +1,52 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+/* Base — taken from the existing .prompt-btn in LeftPanel.css */
+.prompt-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #ffffff;
+  border: 1px solid #dde1e6;
+  border-radius: 8px;
+  font-weight: 500;
+  color: #1a1a2e;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  white-space: normal;
+  text-align: left;
+}
+
+.prompt-btn:hover:not(:disabled) {
+  border-color: #4a90d9;
+  background: #f0f9ff;
+}
+
+.prompt-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #f9fafb;
+}
+
+/* Large variant — prominent card-like buttons */
+.prompt-btn--large {
+  padding: 1rem 1.25rem;
+  font-size: 1rem;
+}
+
+.prompt-btn--large .prompt-icon {
+  font-size: 1.25rem;
+}
+
+/* Small variant — compact buttons below AI output */
+.prompt-btn--small {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.prompt-btn--small .prompt-icon {
+  font-size: 0.9rem;
+}

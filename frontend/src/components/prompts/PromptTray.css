@@ -1,0 +1,38 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+/* Large variant — grid layout for prominent buttons */
+.prompt-tray--large {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+/* Small variant — horizontal row below AI output */
+.prompt-tray--small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* Stop button lives at the end of the small tray while a turn is streaming */
+.prompt-tray-stop-btn {
+  margin-left: auto;
+  padding: 0.4rem 1.2rem;
+  font-size: 0.85rem;
+  color: #dc2626;
+  background: transparent;
+  border: 1px solid #dc2626;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.prompt-tray-stop-btn:hover {
+  background: #dc2626;
+  color: #fff;
+}

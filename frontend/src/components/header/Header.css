@@ -1,0 +1,91 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 1.5rem;
+  height: 3.25rem;
+  background: #1a1a2e;
+  color: white;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  z-index: 10;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.header-logo {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: white;
+  text-decoration: none;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  transition: opacity 0.15s;
+}
+
+.header-logo:hover {
+  opacity: 0.85;
+}
+
+.header-copyright {
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+/* Compact search bar when placed inside the header */
+.header-right .entity-search-bar {
+  max-width: 280px;
+}
+
+.header-right .search-label {
+  display: none;
+}
+
+.header-right .search-input {
+  padding: 0.4rem 0.75rem 0.4rem 2.25rem;
+  min-height: unset;
+  height: 2rem;
+  font-size: 0.85rem;
+  border-radius: 1rem;
+  border-width: 1px;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: white;
+}
+
+.header-right .search-input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.header-right .search-input:focus {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
+}
+
+.header-right .search-icon {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.header-right .search-spinner {
+  border-color: rgba(255, 255, 255, 0.2);
+  border-top-color: white;
+}

@@ -1,0 +1,10 @@
+# This program has been developed by students from the bachelor Computer Science at Utrecht
+# University within the Software Project course.
+# © Copyright Utrecht University (Department of Information and Computing Sciences)
+
+[Unit]
+Description=Research AI Internal Network
+
+[Network]
+Subnet=10.89.0.0/24
+Gateway=10.89.0.1
