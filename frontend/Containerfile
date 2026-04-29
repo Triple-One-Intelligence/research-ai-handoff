@@ -1,0 +1,16 @@
+# This program has been developed by students from the bachelor Computer Science at Utrecht
+# University within the Software Project course.
+# © Copyright Utrecht University (Department of Information and Computing Sciences)
+
+FROM docker.io/library/node:20-alpine AS build
+WORKDIR /src
+
+COPY frontend/package*.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
+FROM docker.io/library/caddy:2
+COPY caddy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /src/dist /srv

@@ -1,0 +1,19 @@
+# This program has been developed by students from the bachelor Computer Science at Utrecht
+# University within the Software Project course.
+# © Copyright Utrecht University (Department of Information and Computing Sciences)
+
+# --- Project Specific & Secrets ---
+.caddy/
+kube/research-ai-dev.env
+kube/research-ai-prod.env
+
+# --- Logs ---
+harvest.log
+enrich.log
+
+# --- Python Artifacts ---
+__pycache__/
+.venv/
+api/.venv/
+.coverage
+.vscode/settings.json

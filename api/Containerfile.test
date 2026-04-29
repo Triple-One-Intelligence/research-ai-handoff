@@ -1,0 +1,9 @@
+# This program has been developed by students from the bachelor Computer Science at Utrecht
+# University within the Software Project course.
+# © Copyright Utrecht University (Department of Information and Computing Sciences)
+
+FROM research-ai-api:dev
+COPY api/requirements-dev.txt .
+RUN pip install --no-cache-dir -r requirements-dev.txt
+WORKDIR /work
+CMD ["python", "-m", "pytest"]

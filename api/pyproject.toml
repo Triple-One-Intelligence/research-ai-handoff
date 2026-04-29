@@ -1,0 +1,18 @@
+# This program has been developed by students from the bachelor Computer Science at Utrecht
+# University within the Software Project course.
+# © Copyright Utrecht University (Department of Information and Computing Sciences)
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: pyflakes, I: isort
+select = ["E", "W", "F", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# prompts.py contains prose strings where line breaks would alter the prompt content
+"app/prompts.py" = ["E501"]
+# queries.py and its tests contain Cypher fragments where splitting long lines would obscure query structure
+"app/repositories/queries.py" = ["E501"]
+"tests/unit/repositories_tests/test_queries.py" = ["E501"]
