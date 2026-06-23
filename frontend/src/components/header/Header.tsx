@@ -5,7 +5,12 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { useDemoMode } from "../../services/appConfig";
+import { DocsSiteLink } from "../docs-site-link/DocsSiteLink";
 import { LanguageButtons } from "./LanguageButtons";
+import { ModelSelector } from "./ModelSelector";
+import { DebugToggle } from "./DebugToggle";
+import { ThinkingToggle } from "./ThinkingToggle";
 import "./Header.css";
 
 interface HeaderProps {
@@ -17,22 +22,32 @@ interface HeaderProps {
 
 export function Header({ children, right }: HeaderProps) {
   const { t } = useTranslation();
+  // Tester controls (thinking/debug switches, model picker) only exist on demo
+  // deployments; regular installs run the server defaults without exposing them.
+  const demoMode = useDemoMode();
 
   return (
-    <header className="header">
-      <div className="header-left">
-        <Link to="/" className="header-logo">
-          {t("header.title")}
-        </Link>
-        <span className="header-copyright">
-          © Utrecht University (ICS)
-        </span>
-        {children}
-      </div>
-      <div className="header-right">
-        {right}
-        <LanguageButtons />
-      </div>
-    </header>
+    <div className="header-shell">
+      <header className={`header${right != null ? " header--with-search" : ""}`}>
+        <div className="header-left">
+          <Link to="/" className="header-title">
+            {t("header.title")}
+          </Link>
+        </div>
+        {right != null ? <div className="header-center">{right}</div> : null}
+        <div className="header-right">
+          <DocsSiteLink />
+          {demoMode ? (
+            <>
+              <ThinkingToggle />
+              <DebugToggle />
+              <ModelSelector />
+            </>
+          ) : null}
+          <LanguageButtons />
+        </div>
+      </header>
+      {children}
+    </div>
   );
 }

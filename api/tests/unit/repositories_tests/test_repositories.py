@@ -30,8 +30,26 @@ def _ranking_weight_kwargs() -> dict[str, dict[str, float]]:
             "brevity_short_weight": settings.AUTOCOMPLETE_BREVITY_SHORT_WEIGHT,
             "brevity_medium_weight": settings.AUTOCOMPLETE_BREVITY_MEDIUM_WEIGHT,
             "ft_score_multiplier": settings.AUTOCOMPLETE_FT_SCORE_MULTIPLIER,
+            "popularity_weight": settings.AUTOCOMPLETE_POPULARITY_WEIGHT,
+            "internal_weight": settings.AUTOCOMPLETE_INTERNAL_WEIGHT,
         }
     }
+
+
+def _driver_multi(*row_sets):
+    """Return a mock driver that yields different rows for each consecutive _run() call."""
+    mock_driver = MagicMock()
+    mock_session = MagicMock()
+    mock_driver.session.return_value.__enter__ = MagicMock(return_value=mock_session)
+    mock_driver.session.return_value.__exit__ = MagicMock(return_value=False)
+    results = []
+    for rows in row_sets:
+        r = MagicMock()
+        r.data.return_value = rows
+        results.append(r)
+    mock_session.run.side_effect = results
+    mock_driver._mock_session = mock_session
+    return mock_driver
 
 
 def _driver(rows=None, side_effect=None):
@@ -58,7 +76,6 @@ class TestAutocompleteRepository:
         rows = [{"id": "p1", "displayName": "Jan Jansen", "type": "person", "bestScore": 100}]
         repo = AutocompleteRepository(driver=_driver(rows))
         result = repo.search(
-            index_name="idx",
             lucene_query="jan*",
             keywords=["jan"],
             first_keyword="jan",
@@ -73,7 +90,6 @@ class TestAutocompleteRepository:
         repo = AutocompleteRepository(driver=_driver(side_effect=ServiceUnavailable("down")))
         with pytest.raises(ServiceUnavailable):
             repo.search(
-                index_name="idx",
                 lucene_query="jan*",
                 keywords=["jan"],
                 first_keyword="jan",
@@ -87,7 +103,6 @@ class TestAutocompleteRepository:
         repo = AutocompleteRepository(driver=_driver(side_effect=RuntimeError("boom")))
         with pytest.raises(AutocompleteError):
             repo.search(
-                index_name="idx",
                 lucene_query="jan*",
                 keywords=["jan"],
                 first_keyword="jan",
@@ -100,7 +115,7 @@ class TestAutocompleteRepository:
     def test_uses_weighted_relevance_score_ranking_query(self):
         query = autocomplete_repo_module._AUTOCOMPLETE_CYPHER
         assert "relevanceScore" in query
-        assert "(ftScore * $ftScoreMultiplier)" in query
+        assert "ftScore * $ftScoreMultiplier" in query
         assert "dbCleanName = $cleanQuery THEN $fullQueryExactWeight" in query
         assert "dbCleanName STARTS WITH $cleanQuery THEN $fullQueryPrefixWeight" in query
         assert "dbCleanName CONTAINS $cleanQuery THEN $fullQueryContainsWeight" in query
@@ -112,12 +127,9 @@ class TestAutocompleteRepository:
 
     def test_ranking_contract_prioritizes_match_quality_then_tie_breakers(self):
         query = autocomplete_repo_module._AUTOCOMPLETE_CYPHER
-        # Contract: in-group ranking remains score-driven first, then deterministic tie-breakers.
-        assert "candidate.relevanceScore DESC" in query
-        assert "candidate.hasComma DESC" in query
-        assert "candidate.hasSpace DESC" in query
-        assert "size(candidate.name) ASC" in query
-        assert "candidate.name ASC" in query
+        # Contract: ranking is score-driven first, then a deterministic name tie-breaker.
+        # Names are canonical now, so the old per-group display-name selection is gone.
+        assert "ORDER BY relevanceScore DESC, displayName ASC" in query
 
     def test_ranking_contract_prefers_token_boundary_matches(self):
         query = autocomplete_repo_module._AUTOCOMPLETE_CYPHER
@@ -140,7 +152,6 @@ class TestAutocompleteRepository:
         mock_driver = _driver([])
         repo = AutocompleteRepository(driver=mock_driver)
         repo.search(
-            index_name="idx",
             lucene_query="jan*",
             keywords=["jan"],
             first_keyword="jan",
@@ -161,15 +172,19 @@ class TestAutocompleteRepository:
         assert kw["brevityShortWeight"] == settings.AUTOCOMPLETE_BREVITY_SHORT_WEIGHT
         assert kw["brevityMediumWeight"] == settings.AUTOCOMPLETE_BREVITY_MEDIUM_WEIGHT
         assert kw["ftScoreMultiplier"] == settings.AUTOCOMPLETE_FT_SCORE_MULTIPLIER
+        assert kw["popularityWeight"] == settings.AUTOCOMPLETE_POPULARITY_WEIGHT
+        assert kw["internalWeight"] == settings.AUTOCOMPLETE_INTERNAL_WEIGHT
 
-    def test_dedupe_display_name_selection_is_explicit_and_deterministic(self):
+    def test_externals_searchable_but_internal_boosted(self):
+        # Externals are findable (product decision 2026-06-10, reversing V26J-327's
+        # search exclusion) but internal entities get a flat ranking bonus and the
+        # response carries is_internal for the dropdown marker.
         query = autocomplete_repo_module._AUTOCOMPLETE_CYPHER
-        assert "collect({" in query
-        assert "UNWIND nameCandidates AS candidate" in query
-        assert "candidate.relevanceScore DESC" in query
-        assert "candidate.hasComma DESC" in query
-        assert "candidate.hasSpace DESC" in query
-        assert "collect(candidate.name)[0] AS displayName" in query
+        assert "WHERE node:Person" in query
+        assert "$internalWeight" in query
+        assert "is_internal" in query
+        assert "db.index.fulltext.queryNodes('person_name', $luceneQuery)" in query
+        assert "db.index.fulltext.queryNodes('org_name', $luceneQuery)" in query
 
 
 # --- ConnectionsRepository ---
@@ -246,6 +261,90 @@ class TestConnectionsRepository:
         assert kw["entityId"] == "org-1"
         assert "rootValue" not in kw
 
+    @pytest.mark.parametrize(
+        "method,args,filter_kw,param_name,param_value",
+        [
+            (
+                "count_person_collaborators",
+                ("p1",),
+                {"name_filter": "ada"},
+                "nameFilter",
+                "ada",
+            ),
+            (
+                "count_org_members",
+                ("org-1",),
+                {"name_filter": "grace"},
+                "nameFilter",
+                "grace",
+            ),
+            (
+                "count_person_organizations",
+                ("p1",),
+                {"name_filter": "uu"},
+                "nameFilter",
+                "uu",
+            ),
+            (
+                "count_org_related_orgs",
+                ("org-1",),
+                {"name_filter": "science"},
+                "nameFilter",
+                "science",
+            ),
+            (
+                "count_person_publications",
+                ("p1",),
+                {"title_filter": "graph"},
+                "titleFilter",
+                "graph",
+            ),
+            (
+                "count_org_publications",
+                ("org-1",),
+                {"title_filter": "network"},
+                "titleFilter",
+                "network",
+            ),
+        ],
+    )
+    def test_count_methods_forward_filter_params(
+        self,
+        method,
+        args,
+        filter_kw,
+        param_name,
+        param_value,
+    ):
+        mock_driver = _driver([{"total": 0}])
+        repo = ConnectionsRepository(driver=mock_driver)
+        getattr(repo, method)(*args, count_cap=501, **filter_kw)
+        kw = mock_driver._mock_session.run.call_args.kwargs
+        assert kw["countCap"] == 501
+        assert kw[param_name] == param_value
+
+    def test_get_person_own_org_values_filters_nulls(self):
+        mock_driver = _driver([{"own_org_values": ["o1", None, "o2"]}])
+        repo = ConnectionsRepository(driver=mock_driver)
+        assert repo.get_person_own_org_values("p1") == ["o1", "o2"]
+        assert mock_driver._mock_session.run.call_args.kwargs["personId"] == "p1"
+
+    def test_get_person_ids_in_own_orgs_short_circuits_without_db(self):
+        mock_driver = _driver([])
+        repo = ConnectionsRepository(driver=mock_driver)
+        assert repo.get_person_ids_in_own_orgs([], ["o1"]) == set()
+        assert repo.get_person_ids_in_own_orgs(["p1"], []) == set()
+        mock_driver.session.assert_not_called()
+
+    def test_get_person_ids_in_own_orgs_returns_internal_ids(self):
+        mock_driver = _driver([{"internal_id": "a"}, {"internal_id": "b"}])
+        repo = ConnectionsRepository(driver=mock_driver)
+        result = repo.get_person_ids_in_own_orgs(["p1", "p2"], ["o1"])
+        assert result == {"a", "b"}
+        kw = mock_driver._mock_session.run.call_args.kwargs
+        assert kw["candidateIds"] == ["p1", "p2"]
+        assert kw["ownOrgValues"] == ["o1"]
+
 
 # --- PublicationsRepository ---
 
@@ -281,7 +380,8 @@ class TestPublicationsRepository:
         result = repo.find_similar_by_vector([0.1], entity, top_k=1)
         assert result == [{
             "doi": "10.1/x", "title": "Paper", "year": 2024,
-            "category": "article", "abstract": "text", "score": 0.87,
+            "category": "article", "abstract": "text",
+            "venue": None, "has_abstract": False, "score": 0.87,
         }]
 
     def test_find_similar_by_vector_uses_fetch_limit_when_provided(self):
@@ -319,3 +419,77 @@ class TestPublicationsRepository:
         person_query = driver_p._mock_session.run.call_args.args[0]
         org_query = driver_o._mock_session.run.call_args.args[0]
         assert person_query != org_query
+
+    def test_find_details_by_doi_returns_none_when_not_found(self):
+        repo = PublicationsRepository(driver=_driver([]))
+        assert repo.find_details_by_doi("10.9999/missing") is None
+
+    def test_find_details_by_doi_returns_full_data(self):
+        details_rows = [{"doi": "10.1/a", "title": "Paper A", "year": "2023", "category": "article", "abstract": "Some text"}]
+        author_rows = [{"author": "Smith, J"}, {"author": "Doe, A"}]
+        repo = PublicationsRepository(driver=_driver_multi(details_rows, author_rows))
+        result = repo.find_details_by_doi("10.1/a")
+        assert result["doi"] == "10.1/a"
+        assert result["title"] == "Paper A"
+        assert result["year"] == 2023
+        assert result["category"] == "article"
+        assert result["abstract"] == "Some text"
+        assert result["authors"] == ["Smith, J", "Doe, A"]
+
+    def test_find_details_by_doi_returns_empty_authors_when_none(self):
+        details_rows = [{"doi": "10.1/b", "title": "Solo Paper", "year": "2021", "category": "article", "abstract": None}]
+        repo = PublicationsRepository(driver=_driver_multi(details_rows, []))
+        result = repo.find_details_by_doi("10.1/b")
+        assert result["authors"] == []
+
+    def test_find_details_by_doi_passes_doi_to_both_queries(self):
+        details_rows = [{"doi": "10.1/c", "title": "T", "year": None, "category": None, "abstract": None}]
+        mock_driver = _driver_multi(details_rows, [])
+        repo = PublicationsRepository(driver=mock_driver)
+        repo.find_details_by_doi("10.1/c")
+        calls = mock_driver._mock_session.run.call_args_list
+        assert len(calls) == 2
+        assert all(c.kwargs["doi"] == "10.1/c" for c in calls)
+
+    def test_find_details_by_doi_filters_blank_author_names(self):
+        details_rows = [{"doi": "10.1/d", "title": "T", "year": None, "category": None, "abstract": None}]
+        author_rows = [{"author": "Smith, J"}, {"author": ""}, {"author": None}]
+        repo = PublicationsRepository(driver=_driver_multi(details_rows, author_rows))
+        result = repo.find_details_by_doi("10.1/d")
+        assert result["authors"] == ["Smith, J"]
+
+    def test_find_details_by_doi_strips_uuid_suffix_from_author_names(self):
+        details_rows = [{"doi": "10.1/e", "title": "T", "year": None, "category": None, "abstract": None}]
+        author_rows = [{"author": "Smith, J#abc-123-uuid"}]
+        repo = PublicationsRepository(driver=_driver_multi(details_rows, author_rows))
+        result = repo.find_details_by_doi("10.1/e")
+        assert result["authors"] == ["Smith, J"]
+
+    def test_find_similar_by_vector_global_passes_params(self):
+        mock_driver = _driver([])
+        repo = PublicationsRepository(driver=mock_driver)
+        repo.find_similar_by_vector_global(
+            [0.1, 0.2],
+            top_k=11,
+            fetch_limit=99,
+            exclude_dois=("10.1/a", "10.1/b"),
+        )
+        kw = mock_driver._mock_session.run.call_args.kwargs
+        assert kw["searchK"] == 11 * VECTOR_SEARCH_MULTIPLIER
+        assert kw["limit"] == 99
+        assert kw["excludeDois"] == ["10.1/a", "10.1/b"]
+
+    def test_find_author_roots_for_dois_empty_skips_db(self):
+        mock_driver = _driver()
+        repo = PublicationsRepository(driver=mock_driver)
+        assert repo.find_author_roots_for_dois([]) == []
+        mock_driver.session.assert_not_called()
+
+    def test_find_author_roots_for_dois_maps_rows(self):
+        rows = [
+            {"doi": "10.1/x", "author_id": "p1", "rawName": "Doe, J."},
+            {"doi": "10.1/x", "author_id": "p2", "rawName": "Roe, R."},
+        ]
+        repo = PublicationsRepository(driver=_driver(rows))
+        result = repo.find_author_roots_for_dois(["10.1/x"])
+        assert result == rows

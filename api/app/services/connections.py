@@ -2,6 +2,7 @@
 # University within the Software Project course.
 # © Copyright Utrecht University (Department of Information and Computing Sciences)
 
+import asyncio
 from typing import cast
 
 from app.dependencies import ConnectionsRepoDep
@@ -82,7 +83,12 @@ class ConnectionsService(AbstractConnectionsService):
     # Person and organisation entities have different available collections:
     #   person      → collaborators, publications, organizations (affiliations), members=[]
     #   organization → collaborators=[], publications, organizations (related), members
-    def get_connections(
+    #
+    # The three active collections run concurrently via asyncio.to_thread: each sub-method
+    # opens its own Neo4j session (the driver is thread-safe, sessions are not shared),
+    # so the three round-trips execute in parallel. On a cold cache this turns ~3×500ms
+    # sequential into ~500ms wall time.
+    async def get_connections(
         self,
         entity_id: str,
         entity_type: str,
@@ -109,8 +115,11 @@ class ConnectionsService(AbstractConnectionsService):
             InvalidCursorError: If an embedded cursor passed to child methods is invalid.
             ConnectionsError: If an underlying repository query fails.
         """
+        # Validate once up-front so invalid input fails fast before any worker thread starts.
         validate_entity_type(entity_type)
-        pub_result = self.get_publications(
+
+        pub_task = asyncio.to_thread(
+            self.get_publications,
             entity_id,
             entity_type,
             fetch_limit=max_publications,
@@ -118,24 +127,168 @@ class ConnectionsService(AbstractConnectionsService):
             publication_year_from=publication_year_from,
             publication_year_to=publication_year_to,
         )
-        organizations = self.get_organizations(entity_id, entity_type, max_organizations, sort=organizations_sort)
+        org_task = asyncio.to_thread(
+            self.get_organizations,
+            entity_id, entity_type, max_organizations, sort=organizations_sort,
+        )
+
         if entity_type == "person":
+            people_task = asyncio.to_thread(
+                self.get_collaborators,
+                entity_id, entity_type, max_collaborators, sort=collaborators_sort,
+            )
+            pub_result, organizations, people = await asyncio.gather(pub_task, org_task, people_task)
             return {
-                "collaborators": self.get_collaborators(
-                    entity_id, entity_type, max_collaborators, sort=collaborators_sort
-                ),
+                "collaborators": people,
                 "publications": pub_result["publications"],
                 "organizations": organizations,
                 "members": [],
                 "publications_cursor": pub_result["cursor"],
             }
+
+        members_task = asyncio.to_thread(
+            self.get_members,
+            entity_id, entity_type, max_members, sort=members_sort,
+        )
+        ext_task = asyncio.to_thread(
+            self._get_org_external_collaborators,
+            entity_id,
+            limit=max_collaborators,
+        )
+        pub_result, organizations, members, ext_collabs = await asyncio.gather(
+            pub_task, org_task, members_task, ext_task,
+        )
         return {
-            "collaborators": [],
+            "collaborators": ext_collabs,
             "publications": pub_result["publications"],
             "organizations": organizations,
-            "members": self.get_members(entity_id, entity_type, max_members, sort=members_sort),
+            "members": members,
             "publications_cursor": pub_result["cursor"],
         }
+
+    # Section counts — fetched in parallel with the page queries from the right panel,
+    # and refetched when the year filter changes. The frontend renders them as the
+    # CollapsibleCard badge so the user sees an actual size (e.g. "47" or "1,284")
+    # instead of the placeholder "10+" once the count comes back.
+    #
+    # Every section is counted exactly so the badges show real numbers, never "500+".
+    # Each count is a DISTINCT-then-count aggregation (cheap even for big units like
+    # Utrecht), so there's no reason to short-circuit. COUNT_CAP is only a pathological
+    # safety ceiling; real entities never reach it, so `capped` is effectively always
+    # False. It stays in the contract (and the cypher `LIMIT $countCap`) as a backstop.
+    COUNT_CAP = 1_000_000
+
+    async def get_counts(
+        self,
+        entity_id: str,
+        entity_type: str,
+        publication_year_from: int | None = None,
+        publication_year_to: int | None = None,
+        people_name_filter: str | None = None,
+        publications_title_filter: str | None = None,
+        organizations_name_filter: str | None = None,
+    ) -> dict[str, dict[str, int | bool]]:
+        """Return capped section counts for the right-panel badges.
+
+        Each section's response is `{count, capped}` — `capped` is True when the cap
+        was hit (i.e. the real count is ≥ COUNT_CAP-1). Sections that don't apply to
+        the entity type are returned with count=0, capped=False.
+        """
+        validate_entity_type(entity_type)
+
+        # All four section counts run concurrently; each opens its own Neo4j session.
+        # Gathering means wall time = max of the four, not their sum.
+        if entity_type == "person":
+            people_task = asyncio.to_thread(
+                self.repo.count_person_collaborators,
+                entity_id,
+                count_cap=self.COUNT_CAP,
+                name_filter=people_name_filter,
+            )
+            members_count = 0
+            members_capped = False
+            orgs_task = asyncio.to_thread(
+                self.repo.count_person_organizations,
+                entity_id,
+                count_cap=self.COUNT_CAP,
+                name_filter=organizations_name_filter,
+            )
+            pubs_task = asyncio.to_thread(
+                self.repo.count_person_publications,
+                entity_id,
+                count_cap=self.COUNT_CAP,
+                year_from=publication_year_from,
+                year_to=publication_year_to,
+                title_filter=publications_title_filter,
+            )
+            people_count, orgs_count, pubs_count = await asyncio.gather(
+                people_task, orgs_task, pubs_task,
+            )
+            collaborators_count, collaborators_capped = people_count, people_count >= self.COUNT_CAP
+        else:
+            members_task = asyncio.to_thread(
+                self.repo.count_org_members,
+                entity_id,
+                count_cap=self.COUNT_CAP,
+                name_filter=people_name_filter,
+            )
+            orgs_task = asyncio.to_thread(
+                self.repo.count_org_related_orgs,
+                entity_id,
+                count_cap=self.COUNT_CAP,
+                name_filter=organizations_name_filter,
+            )
+            pubs_task = asyncio.to_thread(
+                self.repo.count_org_publications,
+                entity_id,
+                count_cap=self.COUNT_CAP,
+                year_from=publication_year_from,
+                year_to=publication_year_to,
+                title_filter=publications_title_filter,
+            )
+            members_count, orgs_count, pubs_count = await asyncio.gather(
+                members_task, orgs_task, pubs_task,
+            )
+            collaborators_count = 0
+            collaborators_capped = False
+            members_capped = members_count >= self.COUNT_CAP
+
+        return {
+            "collaborators": {
+                "count": min(collaborators_count, self.COUNT_CAP - 1),
+                "capped": collaborators_capped,
+            },
+            "publications": {
+                "count": min(pubs_count, self.COUNT_CAP - 1),
+                "capped": pubs_count >= self.COUNT_CAP,
+            },
+            "organizations": {
+                "count": min(orgs_count, self.COUNT_CAP - 1),
+                "capped": orgs_count >= self.COUNT_CAP,
+            },
+            "members": {
+                "count": min(members_count, self.COUNT_CAP - 1),
+                "capped": members_capped,
+            },
+        }
+
+    def _get_org_external_collaborators(self, entity_id: str, *, limit: int) -> list[Person]:
+        """Fetch external collaborators for an organisation (people not linked to the org)."""
+        rows = self.repo.get_org_external_collaborators_ranked(entity_id, limit=limit)
+        return [
+            Person(
+                author_id=r["author_id"],
+                name=clean_name(r.get("rawName")),
+                is_internal=False,
+                external_organization=r.get("external_org") or None,
+                # Carry the ranking metrics so the right panel can re-sort the
+                # (fully loaded) list by most collaborations / most recent.
+                shared_outputs=r.get("sharedPubs"),
+                last_collaboration_year=r.get("lastYear"),
+            )
+            for r in rows
+            if r.get("rawName")
+        ]
 
     # Collaborators only exist for person entities. Returning [] for organisations avoids
     # a separate entity-type check in every caller.
@@ -146,6 +299,8 @@ class ConnectionsService(AbstractConnectionsService):
         max_collaborators: int,
         cursor: str | None = None,
         sort: NameSort = DEFAULT_PEOPLE_SORT,
+        name_filter: str | None = None,
+        internal: bool | None = None,
     ) -> list[Person]:
         """Return collaborators for a person entity with keyset pagination.
 
@@ -164,10 +319,12 @@ class ConnectionsService(AbstractConnectionsService):
         cursor_name, cursor_author_id = decode_cursor_pair(cursor, "name", "author_id")
         rows = self.repo.get_person_collaborators(
             entity_id,
+            internal=internal,
             sort=normalized_sort,
             limit=max_collaborators,
             cursor_name=cursor_name,
             cursor_author_id=cursor_author_id,
+            name_filter=name_filter,
         )
         return format_people(rows)
 
@@ -183,6 +340,7 @@ class ConnectionsService(AbstractConnectionsService):
         sort: PublicationsSort = DEFAULT_PUBLICATIONS_SORT,
         publication_year_from: int | None = None,
         publication_year_to: int | None = None,
+        title_filter: str | None = None,
     ) -> PublicationsResult:
         """Return publications for an entity with cursor and year-range support.
 
@@ -215,6 +373,7 @@ class ConnectionsService(AbstractConnectionsService):
             cursor_year=cursor_year,
             cursor_key=cursor_key,
             cursor_doi=cursor_doi,
+            title_filter=title_filter,
         )
         # The person and org publication queries share the same parameter set but start from
         # different graph traversal roots, so we select the method but keep the call site uniform.
@@ -237,6 +396,8 @@ class ConnectionsService(AbstractConnectionsService):
         max_organizations: int,
         cursor: str | None = None,
         sort: NameSort = DEFAULT_ORGANIZATIONS_SORT,
+        name_filter: str | None = None,
+        internal: bool | None = None,
     ) -> list[Organization]:
         """Return affiliations or related organizations depending on entity type.
 
@@ -252,10 +413,12 @@ class ConnectionsService(AbstractConnectionsService):
         org_method = self.repo.get_person_organizations if entity_type == "person" else self.repo.get_org_related_orgs
         rows = org_method(
             entity_id,
+            internal=internal,
             sort=normalized_sort,
             limit=max_organizations,
             cursor_name=cursor_name,
             cursor_org_id=cursor_org_id,
+            name_filter=name_filter,
         )
         return format_organizations(rows)
 
@@ -310,6 +473,7 @@ class ConnectionsService(AbstractConnectionsService):
         max_members: int,
         cursor: str | None = None,
         sort: NameSort = DEFAULT_PEOPLE_SORT,
+        name_filter: str | None = None,
     ) -> list[Member]:
         """Return organization members with keyset pagination semantics.
 
@@ -330,5 +494,6 @@ class ConnectionsService(AbstractConnectionsService):
             limit=max_members,
             cursor_name=cursor_name,
             cursor_author_id=cursor_author_id,
+            name_filter=name_filter,
         )
         return format_members(rows)

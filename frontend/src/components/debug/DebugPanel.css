@@ -8,27 +8,27 @@
  * index.css (color-scheme: light), so this panel stays light regardless of the OS
  * theme — otherwise a dark-mode override here would clash with the light app around it. */
 .rag-debug {
-  --rag-bg: #ffffff;
-  --rag-border: #e0e0e0;
-  --rag-inner-bg: #f9f9f9;
-  --rag-text: #2c3e50;
-  --rag-muted: #64748b;
-  --rag-title: #1a2530;
-  --rag-accent: #2563eb;
-  --rag-section: #1a2530;
-  --rag-pub: #7a5a1a;
-  --rag-code-bg: #e8e8e8;
-  --rag-code-text: #1a2530;
-  --rag-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+  --rag-bg: var(--white);
+  --rag-border: var(--border);
+  --rag-inner-bg: var(--bg);
+  --rag-text: var(--text);
+  --rag-muted: var(--text-secondary);
+  --rag-title: var(--navy);
+  --rag-accent: var(--accent);
+  --rag-section: var(--navy);
+  --rag-pub: #78350f;
+  --rag-code-bg: var(--border);
+  --rag-code-text: var(--navy);
+  --rag-shadow: var(--shadow-sm);
 
   margin: 0;
-  padding: 12px 16px;
+  padding: 0.75rem 1rem;
   background: var(--rag-bg);
   border: 1px solid var(--rag-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   box-shadow: var(--rag-shadow);
   color: var(--rag-text);
-  font-family: "Inter", system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: var(--font-body);
   font-size: 0.82rem;
   line-height: 1.5;
 }
@@ -172,10 +172,10 @@
   font-weight: 600;
   letter-spacing: 0.02em;
 }
-.rag-debug-chip-kept     { background: #dcfce7; color: #14532d; }
-.rag-debug-chip-dropped  { background: #fee2e2; color: #7f1d1d; }
-.rag-debug-chip-muted    { background: #e5e7eb; color: #374151; }
-.rag-debug-chip-accent   { background: #dbeafe; color: #1e3a8a; }
+.rag-debug-chip-kept     { background: var(--success-light); color: var(--success-text); }
+.rag-debug-chip-dropped  { background: var(--error-light); color: var(--error-text); }
+.rag-debug-chip-muted    { background: var(--border); color: var(--text); }
+.rag-debug-chip-accent   { background: var(--accent-light); color: var(--accent-dark); }
 
 /* Status strip right under the summary — one row of pills summarising the RAG state
  * (strategy, HyDE, year filter, language, embed cache). Always visible so devs don't

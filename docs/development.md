@@ -23,7 +23,10 @@ cp kube/research-ai-dev.env.example kube/research-ai-dev.env
 | Variable | Description |
 | --- | --- |
 | `REMOTE_SERVER` | SSH target, e.g. `root@<server-ip>` |
+| `REMOTE_NEO4J_URL` | Bolt URL, e.g. `bolt://research-ai-neo4j:7687` |
+| `REMOTE_NEO4J_USER` | Neo4j username (default `neo4j`) |
 | `REMOTE_NEO4J_PASS` | Neo4j password |
+| `AI_SERVICE_URL` | Ollama base URL, e.g. `http://10.89.0.1:11434` |
 
 All other variables have working defaults. See `kube/research-ai-dev.env.example` for the full list.
 
@@ -52,19 +55,18 @@ make wui     # frontend only
 ## Tests
 
 ```bash
-make test-unit         # unit tests, fully offline
-make test-integration  # needs: make dev
-make test-smoke        # needs: running server
-make lint              # ruff lint
-make format            # ruff format (rewrites files)
+make test-unit    # unit tests, fully offline
+make test-dev     # integration + smoke dev tests — needs: make dev
+make test-deploy  # smoke tests on prod server
+make test         # test-unit + test-dev
 ```
 
 ## Data Pipeline
 
 ```bash
-make enrich        # fetch abstracts + embeddings (skip already done)
-make enrich-force  # re-enrich everything
-make harvest       # run Ricgraph harvesting
+make harvest            # harvest all sources into the bronze raw store
+make harvest-demo       # quick smoke harvest (RSD + Yoda only)
+make fetch-enrichments  # ROR/ORCID payloads into bronze (after silver extract)
 make neo4j-backup  # backup Neo4j to /var/backups/research-ai
 make neo4j-restore # restore from backup
 ```

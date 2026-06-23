@@ -2,24 +2,42 @@
 # University within the Software Project course.
 # © Copyright Utrecht University (Department of Information and Computing Sciences)
 
+"""Tests for pipeline utilities, prompt builders, HTTP pipeline endpoint, and streaming."""
+
 import json
 from contextlib import contextmanager
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
-from app.schemas.ai import EntityRef
-from app.services.pipeline import _pub_blocks
+from app.pipelines.base import PipelineRunState
+from app.pipelines.pipelines.recent import RecentPublicationsPipeline
+from app.pipelines.pipelines.top_collaborators import TopCollaboratorsPipeline
+from app.pipelines.pipelines.top_orgs import TopOrganizationsPipeline
+from app.prompts import PipelineName
+from app.repositories.connections import ConnectionsRepository
+from app.repositories.publications import PublicationsRepository
+from app.schemas.ai import EntityRef, PipelineRequest
+from app.services.ai import AIService
 from app.utils.budget import INPUT_BUDGET, data_budget, fit_publications, fit_ranked_lines, tokens
+from app.utils.pipeline_prompt_formatting import (
+    build_pipeline_user_message,
+    format_numbered_document_blocks,
+    format_publication_entry,
+    format_ranked_section_header,
+    resolve_abstract_for_publication,
+)
 
 
 def entity(type_="person"):
+    """Build a minimal ``EntityRef`` for unit tests."""
     return EntityRef(id="test-id", type=type_, label="Test Entity")
 
 
 def _sse_response(*payloads):
+    """Build a minimal SSE ``StreamingResponse`` for tests."""
     chunks = []
     for payload in payloads:
         if payload == "[DONE]":
@@ -34,49 +52,69 @@ def _sse_response(*payloads):
 
 
 async def _collect_stream_text(stream: StreamingResponse) -> str:
+    """Drain a ``StreamingResponse`` body into a single string."""
     chunks: list[str] = []
     async for chunk in stream.body_iterator:
         chunks.append(chunk.decode("utf-8") if isinstance(chunk, bytes) else chunk)
     return "".join(chunks)
 
 
-# Build a PipelineService with fully mocked repositories and AI service.
-def _make_pipeline_service(
-    *,
-    collab_rows=None,
-    collab_org_rows=None,
-    related_org_rows=None,
-    ext_collab_rows=None,
-    person_pub_rows=None,
-    org_pub_rows=None,
-    person_org_rows=None,
-    org_member_rows=None,
-    abstracts=None,
-    similar_docs=None,
-):
-    from app.services.pipeline import PipelineService
+@pytest.fixture
+def app():
+    """FastAPI app with Neo4j lifecycle patched out for unit tests."""
+    with patch("app.repositories.driver.startup"):
+        with patch("app.repositories.driver.shutdown"):
+            from app.main import app as fastapi_app
+            from app.repositories.driver import get_driver
 
-    repo = MagicMock()
-    repo.get_person_collaborators_ranked.return_value = collab_rows or []
-    repo.get_person_collab_organizations.return_value = collab_org_rows or []
-    repo.get_org_related_orgs_ranked.return_value = related_org_rows or []
-    repo.get_org_external_collaborators_ranked.return_value = ext_collab_rows or []
-    repo.get_person_publications.return_value = person_pub_rows or []
-    repo.get_org_publications.return_value = org_pub_rows or []
-    repo.get_person_organizations.return_value = person_org_rows or []
-    repo.get_org_members.return_value = org_member_rows or []
+            fastapi_app.dependency_overrides[get_driver] = lambda: MagicMock()
+            yield fastapi_app
+            fastapi_app.dependency_overrides.clear()
 
-    publications_repo = MagicMock()
-    publications_repo.find_abstracts_by_doi.return_value = abstracts or {}
 
-    ai_service = MagicMock()
-    ai_service.get_similar_publications = AsyncMock(return_value=similar_docs or [])
-    ai_service.streaming_chat.return_value = StreamingResponse(iter([]), media_type="text/event-stream")
+@pytest.fixture
+def client(app):
+    """HTTP client bound to the patched app."""
+    with TestClient(app, raise_server_exceptions=False) as c:
+        yield c
 
-    return PipelineService(repo=repo, publications=publications_repo, ai=ai_service)
+
+ENTITY_PAYLOAD = {"id": "test-id", "type": "person", "label": "Test Person"}
+ORG_ENTITY_PAYLOAD = {"id": "test-org-id", "type": "organization", "label": "Test Organization"}
+
+
+@contextmanager
+def _override_pipeline_dependencies(app, *, connections=None, publications=None, ai=None):
+    """Install mock repositories and ``AIService`` for the streaming pipeline router."""
+    c = connections or MagicMock()
+    # Profile feeds a Pydantic dict field; a bare MagicMock fails validation.
+    if isinstance(c.get_person_profile.return_value, MagicMock):
+        c.get_person_profile.return_value = {}
+    p = publications or MagicMock()
+    a = ai or MagicMock()
+    app.dependency_overrides[ConnectionsRepository] = lambda: c
+    app.dependency_overrides[PublicationsRepository] = lambda: p
+    app.dependency_overrides[AIService] = lambda: a
+    try:
+        yield c, p, a
+    finally:
+        app.dependency_overrides.pop(ConnectionsRepository, None)
+        app.dependency_overrides.pop(PublicationsRepository, None)
+        app.dependency_overrides.pop(AIService, None)
+
+
+def _default_ai_mock():
+    """``AIService`` mock suitable for most pipeline smoke tests."""
+    ai = MagicMock()
+    ai.get_similar_publications = AsyncMock(return_value=[])
+    ai.generate_hypothetical_document = AsyncMock(return_value="hypothetical abstract")
+    ai.streaming_chat.return_value = _sse_response({"token": "ok"})
+    return ai
 
 
 class TestTokens:
+    """Character-budget token estimator used across budgeting helpers."""
+
     def test_empty_string(self):
         assert tokens("") == 0
 
@@ -93,6 +131,8 @@ class TestTokens:
 
 
 class TestFitRankedLines:
+    """Ranked-line fitting for top-N style prompts."""
+
     def test_all_fit(self):
         lines = ["1. Alpha", "2. Beta", "3. Gamma"]
         result = fit_ranked_lines(lines, budget=1000)
@@ -122,6 +162,8 @@ class TestFitRankedLines:
 
 
 class TestFitPublications:
+    """Publication block fitting under a token budget."""
+
     def _pub(self, title="Title", abstract="Abstract text here."):
         core = f"DOI: 10.1/test\nTitle: {title}"
         return (core, f"Abstract: {abstract}")
@@ -179,6 +221,8 @@ class TestFitPublications:
 
 
 class TestDataBudget:
+    """Entity-aware data budget for pipeline prompts."""
+
     def test_budget_less_than_input_budget(self):
         e = entity()
         budget = data_budget(e, "Tell me about their research.")
@@ -199,118 +243,216 @@ class TestDataBudget:
 
 
 class TestPubBlocks:
+    """Numbered document block formatting."""
+
     def test_single_block(self):
-        result = _pub_blocks(["DOI: 10.1/a\nTitle: A\nAbstract: X"])
+        result = format_numbered_document_blocks(["DOI: 10.1/a\nTitle: A\nAbstract: X"])
         assert result == "Document [1]\nDOI: 10.1/a\nTitle: A\nAbstract: X"
 
     def test_multiple_blocks_numbered(self):
-        result = _pub_blocks(["Block A", "Block B", "Block C"])
+        result = format_numbered_document_blocks(["Block A", "Block B", "Block C"])
         assert "Document [1]" in result
         assert "Document [2]" in result
         assert "Document [3]" in result
 
     def test_blocks_separated_by_double_newline(self):
-        result = _pub_blocks(["A", "B"])
+        result = format_numbered_document_blocks(["A", "B"])
         assert result == "Document [1]\nA\n\nDocument [2]\nB"
 
     def test_empty_input(self):
-        assert _pub_blocks([]) == ""
+        assert format_numbered_document_blocks([]) == ""
 
 
 class TestTopOrganizationsContext:
+    """``TopOrganizationsPipeline`` builds the ranked-organisation user prompt."""
+
     @pytest.mark.asyncio
     async def test_person_entity(self):
-        service = _make_pipeline_service(
-            collab_org_rows=[
-                {"name": "MIT", "sharedPubs": 10},
-                {"name": "Stanford", "sharedPubs": 5},
-            ]
+        repo = MagicMock()
+        repo.get_person_collab_organizations.return_value = [
+            {"name": "MIT", "sharedPubs": 10},
+            {"name": "Stanford", "sharedPubs": 5},
+        ]
+        publications_repo = MagicMock()
+        ai = _default_ai_mock()
+        pipeline = TopOrganizationsPipeline(repo, publications_repo, ai)
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("person"), language="en"), state
         )
-        result = await service.top_organizations_context(entity("person"), "What organizations?")
         assert "MIT" in result
         assert "Stanford" in result
         assert "10" in result
 
     @pytest.mark.asyncio
     async def test_person_entity_no_orgs(self):
-        service = _make_pipeline_service(collab_org_rows=[])
-        result = await service.top_organizations_context(entity("person"), "What organizations?")
+        repo = MagicMock()
+        repo.get_person_collab_organizations.return_value = []
+        pipeline = TopOrganizationsPipeline(repo, MagicMock(), _default_ai_mock())
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("person"), language="en"), state
+        )
         assert "No collaborating organizations found." in result
 
     @pytest.mark.asyncio
     async def test_org_entity(self):
-        service = _make_pipeline_service(related_org_rows=[{"name": "Partner Org", "sharedMembers": 3}])
-        result = await service.top_organizations_context(entity("organization"), "Related orgs?")
+        repo = MagicMock()
+        repo.get_org_related_orgs_ranked.return_value = [{"name": "Partner Org", "sharedMembers": 3}]
+        pipeline = TopOrganizationsPipeline(repo, MagicMock(), _default_ai_mock())
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("organization"), language="en"), state
+        )
         assert "Partner Org" in result
         assert "3" in result
 
 
 class TestTopCollaboratorsContext:
+    """``TopCollaboratorsPipeline`` ranked collaborator prompt."""
+
     @pytest.mark.asyncio
     async def test_person_entity(self):
-        service = _make_pipeline_service(
-            collab_rows=[
-                {"rawName": "Doe, Jane", "sharedPubs": 7},
-                {"rawName": "Smith, John", "sharedPubs": 3},
-            ]
+        repo = MagicMock()
+        repo.get_person_collaborators_ranked.return_value = [
+            {"rawName": "Doe, Jane", "sharedPubs": 7},
+            {"rawName": "Smith, John", "sharedPubs": 3},
+        ]
+        pipeline = TopCollaboratorsPipeline(repo, MagicMock(), _default_ai_mock())
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("person"), language="en"), state
         )
-        result = await service.top_collaborators_context(entity("person"), "Who are the collaborators?")
         assert "Doe, Jane" in result
         assert "Smith, John" in result
 
     @pytest.mark.asyncio
     async def test_person_entity_no_collabs(self):
-        service = _make_pipeline_service(collab_rows=[])
-        result = await service.top_collaborators_context(entity("person"), "Who?")
+        repo = MagicMock()
+        repo.get_person_collaborators_ranked.return_value = []
+        pipeline = TopCollaboratorsPipeline(repo, MagicMock(), _default_ai_mock())
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("person"), language="en"), state
+        )
         assert "No collaborators found." in result
 
     @pytest.mark.asyncio
     async def test_org_entity(self):
-        service = _make_pipeline_service(
-            ext_collab_rows=[
-                {"rawName": "Alice, A.", "sharedPubs": 9},
-                {"rawName": "Bob, B.", "sharedPubs": 4},
-            ]
+        repo = MagicMock()
+        repo.get_org_external_collaborators_ranked.return_value = [
+            {"rawName": "Alice, A.", "sharedPubs": 9},
+            {"rawName": "Bob, B.", "sharedPubs": 4},
+        ]
+        pipeline = TopCollaboratorsPipeline(repo, MagicMock(), _default_ai_mock())
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("organization"), language="en"), state
         )
-        result = await service.top_collaborators_context(entity("organization"), "Who are the top collaborators?")
         assert "Alice" in result
         assert "Bob" in result
         assert "9" in result
 
     @pytest.mark.asyncio
     async def test_org_entity_no_collabs(self):
-        service = _make_pipeline_service(ext_collab_rows=[])
-        result = await service.top_collaborators_context(entity("organization"), "Who?")
+        repo = MagicMock()
+        repo.get_org_external_collaborators_ranked.return_value = []
+        pipeline = TopCollaboratorsPipeline(repo, MagicMock(), _default_ai_mock())
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("organization"), language="en"), state
+        )
         assert "No external collaborators found." in result
 
 
 class TestRecentPublicationsContext:
+    """``RecentPublicationsPipeline`` chronological / vector paths."""
+
     @pytest.mark.asyncio
     async def test_returns_publications_with_abstracts(self):
-        service = _make_pipeline_service(
-            person_pub_rows=[
-                {
-                    "doi": "10.1/a",
-                    "title": "Test Paper",
-                    "year": 2024,
-                    "category": "article",
-                    "versions": None,
-                }
-            ],
-            abstracts={"10.1/a": "This paper is about something interesting."},
+        repo = MagicMock()
+        repo.get_person_publications.return_value = [
+            {"doi": "10.1/a", "title": "Test Paper", "year": 2024, "category": "article", "versions": None}
+        ]
+        publications_repo = MagicMock()
+        publications_repo.find_abstracts_by_doi.return_value = {
+            "10.1/a": "This paper is about something interesting.",
+        }
+        ai = _default_ai_mock()
+        pipeline = RecentPublicationsPipeline(repo, publications_repo, ai)
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("person"), language="en"), state
         )
-        result = await service.recent_publications_context(entity("person"), "Recent work?")
         assert "Test Paper" in result
         assert "This paper is about something interesting." in result
 
     @pytest.mark.asyncio
     async def test_no_publications(self):
-        service = _make_pipeline_service(person_pub_rows=[])
-        result = await service.recent_publications_context(entity("person"), "Recent work?")
+        repo = MagicMock()
+        repo.get_person_publications.return_value = []
+        pipeline = RecentPublicationsPipeline(repo, MagicMock(), _default_ai_mock())
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("person"), language="en"), state
+        )
         assert "No publications found." in result
+
+    @pytest.mark.asyncio
+    async def test_with_topic_uses_vector_search_when_matches_found(self):
+        similar = [
+            {
+                "doi": "10.1/ml-1",
+                "title": "ML Research",
+                "year": 2023,
+                "category": "article",
+                "abstract": "About ML.",
+                "score": 0.95,
+            },
+        ]
+        repo = MagicMock()
+        repo.get_person_publications.return_value = []
+        publications_repo = MagicMock()
+        ai = _default_ai_mock()
+        ai.get_similar_publications = AsyncMock(return_value=similar)
+        pipeline = RecentPublicationsPipeline(repo, publications_repo, ai)
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("person"), language="en", topic="machine learning"), state
+        )
+        assert "ML Research" in result
+        assert "No publications matching" not in result
+        ai.get_similar_publications.assert_awaited_once()
+        assert ai.get_similar_publications.call_args.args[0] == "machine learning"
+
+    @pytest.mark.asyncio
+    async def test_with_topic_no_match_falls_back_to_graph_and_adds_note(self):
+        repo = MagicMock()
+        repo.get_person_publications.return_value = [
+            {
+                "doi": "10.1/a",
+                "title": "Unrelated Paper",
+                "year": 2024,
+                "category": "article",
+                "versions": None,
+            }
+        ]
+        publications_repo = MagicMock()
+        publications_repo.find_abstracts_by_doi.return_value = {"10.1/a": "Abstract of unrelated paper."}
+        ai = _default_ai_mock()
+        ai.get_similar_publications = AsyncMock(return_value=[])
+        pipeline = RecentPublicationsPipeline(repo, publications_repo, ai)
+        state = PipelineRunState()
+        result = await pipeline.build_user_prompt(
+            PipelineRequest(entity=entity("person"), language="en", topic="quantum computing"), state
+        )
+        assert "Unrelated Paper" in result
+        assert "INSTRUCTION: No publications matching the topic 'quantum computing'" in result
 
 
 class TestLlmPayload:
+    """Sanity checks for ``build_llm_payload`` structure."""
+
     def setup_method(self):
         from app.services.ai import build_llm_payload
 
@@ -342,68 +484,20 @@ class TestLlmPayload:
         assert self._build("s", "u")["model"] == settings.CHAT_MODEL
 
 
-@pytest.fixture
-def app():
-    with patch("app.repositories.driver.startup"):
-        with patch("app.repositories.driver.shutdown"):
-            from app.main import app as fastapi_app
-            from app.repositories.driver import get_driver
-
-            fastapi_app.dependency_overrides[get_driver] = lambda: MagicMock()
-            yield fastapi_app
-            fastapi_app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def client(app):
-    with TestClient(app, raise_server_exceptions=False) as c:
-        yield c
-
-
-ENTITY_PAYLOAD = {"id": "test-id", "type": "person", "label": "Test Person"}
-ORG_ENTITY_PAYLOAD = {"id": "test-org-id", "type": "organization", "label": "Test Organization"}
-
-
-# Return a mock PipelineService for DI override.
-def _mock_pipeline_service_dep(system_prompt="sys"):
-    mock = MagicMock()
-    mock.executive_summary_context = AsyncMock(return_value=system_prompt)
-    mock.layman_summary_context = AsyncMock(return_value=system_prompt)
-    mock.cv_context = AsyncMock(return_value=system_prompt)
-    mock.top_organizations_context = AsyncMock(return_value=system_prompt)
-    mock.top_collaborators_context = AsyncMock(return_value=system_prompt)
-    mock.recent_publications_context = AsyncMock(return_value=system_prompt)
-    mock.stream.return_value = StreamingResponse(iter([]), media_type="text/event-stream")
-    mock.stream_two_phase.return_value = StreamingResponse(iter([]), media_type="text/event-stream")
-    return mock
-
-
-# Override PipelineService DI with a mock, then restore.
-@contextmanager
-def _override_pipeline_dep(app, mock=None):
-    from app.services.pipeline import PipelineService
-
-    if mock is None:
-        mock = _mock_pipeline_service_dep()
-    app.dependency_overrides[PipelineService] = lambda: mock
-    try:
-        yield mock
-    finally:
-        app.dependency_overrides.pop(PipelineService, None)
-
-
 class TestPipelineEndpointValidation:
-    def test_unknown_prompt_type_returns_404(self, client):
-        resp = client.post("/pipeline/unknownType", json={"entity": ENTITY_PAYLOAD})
-        assert resp.status_code == 404
+    """HTTP validation and streaming behaviour on ``POST /pipeline/{type}``."""
+
+    def test_unknown_prompt_type_returns_422(self, client):
+        resp = client.post("/pipeline/unknowntype", json={"entity": ENTITY_PAYLOAD})
+        assert resp.status_code == 422
 
     def test_missing_entity_returns_422(self, client):
-        resp = client.post("/pipeline/executiveSummary", json={})
+        resp = client.post("/pipeline/laymansummary", json={})
         assert resp.status_code == 422
 
     def test_invalid_entity_type_returns_422(self, client):
         bad_entity = {"id": "x", "type": "robot", "label": "R2D2"}
-        resp = client.post("/pipeline/executiveSummary", json={"entity": bad_entity})
+        resp = client.post("/pipeline/laymansummary", json={"entity": bad_entity})
         assert resp.status_code == 422
 
     def test_cv_for_organization_returns_400(self, client):
@@ -411,114 +505,289 @@ class TestPipelineEndpointValidation:
         assert resp.status_code == 400
         assert resp.json()["detail"] == "CV pipeline is only available for person entities"
 
-    @pytest.mark.parametrize(
-        "prompt_type", ["executiveSummary", "laymanSummary", "topOrganizations", "topCollaborators", "recentPublications", "cv"]
-    )
+    def test_topic_experts_for_person_returns_400(self, client):
+        resp = client.post(
+            "/pipeline/topicexperts",
+            json={"entity": ENTITY_PAYLOAD, "topic": "machine learning"},
+        )
+        assert resp.status_code == 400
+
+    def test_topic_experts_requires_non_empty_topic(self, client):
+        resp = client.post(
+            "/pipeline/topicexperts",
+            json={"entity": ORG_ENTITY_PAYLOAD, "topic": "   "},
+        )
+        assert resp.status_code == 400
+
+    @pytest.mark.parametrize("prompt_type", [m.value for m in PipelineName])
     def test_all_valid_types_accepted(self, client, app, prompt_type):
-        with _override_pipeline_dep(app):
-            resp = client.post(f"/pipeline/{prompt_type}", json={"entity": ENTITY_PAYLOAD})
-        assert resp.status_code != 404
+        """Every enum route returns 200 when registry pipelines are stubbed."""
+        fake_pipeline = MagicMock()
+        fake_pipeline.run = AsyncMock(return_value=_sse_response({"token": "x"}))
 
-    def test_context_failure_returns_503(self, client, app):
-        from app.services.pipeline import PipelineService
+        def fake_registry(_c, _p, _a):
+            return {name: fake_pipeline for name in PipelineName}
 
-        mock = MagicMock(spec=PipelineService)
-        mock.executive_summary_context = AsyncMock(side_effect=RuntimeError("db down"))
-        with _override_pipeline_dep(app, mock=mock):
-            resp = client.post("/pipeline/executiveSummary", json={"entity": ENTITY_PAYLOAD})
-        assert resp.status_code == 503
+        with patch("app.routers.pipeline.build_registry", side_effect=fake_registry):
+            body = {"entity": ENTITY_PAYLOAD}
+            if prompt_type == PipelineName.topicExperts.value:
+                body = {"entity": ORG_ENTITY_PAYLOAD, "topic": "machine learning"}
+            resp = client.post(f"/pipeline/{prompt_type}", json=body)
+        assert resp.status_code == 200
+
+    def test_context_failure_returns_500(self, client, app):
+        from app.pipelines.pipelines.layman import LaymanSummaryPipeline
+
+        with patch.object(
+            LaymanSummaryPipeline,
+            "run",
+            new=AsyncMock(side_effect=RuntimeError("db down")),
+        ):
+            with _override_pipeline_dependencies(app):
+                resp = client.post("/pipeline/laymansummary", json={"entity": ENTITY_PAYLOAD})
+        assert resp.status_code == 500
 
     def test_ollama_error_does_not_leak_internals(self, client, app):
-        mock = _mock_pipeline_service_dep()
-        mock.stream_two_phase.return_value = _sse_response({"error": "AI service unavailable"})
-
-        with _override_pipeline_dep(app, mock=mock):
-            resp = client.post("/pipeline/executiveSummary", json={"entity": ENTITY_PAYLOAD})
+        repo = MagicMock()
+        repo.get_person_publications.return_value = [
+            {"doi": "10.1/a", "title": "T", "year": 2022, "category": "article", "versions": None}
+        ]
+        repo.get_person_organizations.return_value = []
+        repo.get_person_collaborators_ranked.return_value = []
+        publications_repo = MagicMock()
+        publications_repo.find_abstracts_by_doi.return_value = {"10.1/a": "Abstract text here."}
+        ai = _default_ai_mock()
+        ai.streaming_chat.return_value = _sse_response({"error": "AI service unavailable"})
+        with _override_pipeline_dependencies(app, connections=repo, publications=publications_repo, ai=ai):
+            resp = client.post("/pipeline/laymansummary", json={"entity": ENTITY_PAYLOAD})
         assert "internal-host" not in resp.text
         assert "11434" not in resp.text
         assert "AI service unavailable" in resp.text
 
-    def test_pipeline_uses_two_phase_stream(self, client, app):
-        mock = _mock_pipeline_service_dep()
-        mock.stream_two_phase.return_value = _sse_response({"token": "hello"})
-
-        with _override_pipeline_dep(app, mock=mock):
-            resp = client.post("/pipeline/executiveSummary", json={"entity": ENTITY_PAYLOAD})
-        assert "hello" in resp.text
-        mock.stream_two_phase.assert_called_once()
-        call_args = mock.stream_two_phase.call_args
-        assert call_args.args[0] == "sys"
-        assert call_args.args[2] == "en"
-        mock.stream.assert_not_called()
-
-    @pytest.mark.parametrize(
-        "prompt_type,expected_method",
-        [
-            ("executiveSummary", "executive_summary_context"),
-            ("laymanSummary", "layman_summary_context"),
-            ("cv", "cv_context"),
-            ("topOrganizations", "top_organizations_context"),
-            ("topCollaborators", "top_collaborators_context"),
-            ("recentPublications", "recent_publications_context"),
-        ],
-    )
-    def test_correct_context_function_called(self, client, app, prompt_type, expected_method):
-        with _override_pipeline_dep(app) as mock:
-            client.post(f"/pipeline/{prompt_type}", json={"entity": ENTITY_PAYLOAD})
-
-        all_methods = [
-            "executive_summary_context",
-            "layman_summary_context",
-            "cv_context",
-            "top_organizations_context",
-            "top_collaborators_context",
-            "recent_publications_context",
+    def test_pipeline_streams_tokens(self, client, app):
+        """End-to-end smoke: pipeline path returns token frames from ``AIService.streaming_chat``."""
+        repo = MagicMock()
+        repo.get_person_publications.return_value = [
+            {"doi": "10.1/a", "title": "T", "year": 2022, "category": "article", "versions": None}
         ]
-        getattr(mock, expected_method).assert_called_once()
-        for method_name in all_methods:
-            if method_name != expected_method:
-                getattr(mock, method_name).assert_not_called()
+        repo.get_person_organizations.return_value = []
+        repo.get_person_collaborators_ranked.return_value = []
+        publications_repo = MagicMock()
+        publications_repo.find_abstracts_by_doi.return_value = {"10.1/a": "Abstract text here."}
+        ai = _default_ai_mock()
+        ai.streaming_chat.return_value = _sse_response({"token": "hello"})
+        with _override_pipeline_dependencies(app, connections=repo, publications=publications_repo, ai=ai):
+            resp = client.post("/pipeline/laymansummary", json={"entity": ENTITY_PAYLOAD})
+        assert "hello" in resp.text
 
 
 class TestTwoPhaseStreaming:
+    """``StreamTwoPhaseLlmResponse`` SSE contract (replaces legacy service tests)."""
+
     @pytest.mark.asyncio
     async def test_malformed_sse_line_is_skipped(self):
-        from app.services.pipeline import PipelineService
+        from app.pipelines.steps.f_llm import StreamTwoPhaseLlmResponse
 
         ai = MagicMock()
         ai.streaming_chat.side_effect = [
             _sse_response("not-valid-json", {"token": "hello"}),
             _sse_response({"token": "summary"}),
         ]
-        service = PipelineService(repo=MagicMock(), publications=MagicMock(), ai=ai)
-
-        response = service.stream_two_phase("FULL SYSTEM PROMPT", "user prompt", "en")
+        step = StreamTwoPhaseLlmResponse(ai)
+        response = await step.run(
+            system_prompt="FULL SYSTEM PROMPT",
+            user_prompt="user prompt",
+            language="en",
+            llm_options={},
+            initial_event=None,
+            sources_event=None,
+            request_start=None,
+            include_summary=True,
+        )
         text = await _collect_stream_text(response)
-
         assert "hello" in text
         assert "summary" in text
         assert '"phase_change": true' in text.lower()
 
     @pytest.mark.asyncio
-    async def test_summary_call_uses_small_language_specific_prompt(self):
-        from app.prompts import get_summary_system_prompt
-        from app.services.pipeline import PipelineService, SUMMARY_MAX_TOKENS
+    async def test_summary_call_uses_condensed_system_prompt(self):
+        from app.pipelines.constants import SUMMARY_MAX_TOKENS
+        from app.pipelines.steps.f_llm import StreamTwoPhaseLlmResponse
+        from app.prompts import SUMMARY_SYSTEM_PROMPT_DEFAULT
 
         ai = MagicMock()
         ai.streaming_chat.side_effect = [
             _sse_response({"token": "volledig antwoord"}),
             _sse_response({"token": "samenvatting"}),
         ]
-        service = PipelineService(repo=MagicMock(), publications=MagicMock(), ai=ai)
-
-        response = service.stream_two_phase("FULL SYSTEM PROMPT", "gebruiker prompt", "nl")
+        step = StreamTwoPhaseLlmResponse(ai)
+        response = await step.run(
+            system_prompt="FULL SYSTEM PROMPT",
+            user_prompt="gebruiker prompt",
+            language="nl",
+            llm_options={},
+            initial_event=None,
+            sources_event=None,
+            request_start=None,
+            include_summary=True,
+        )
         await _collect_stream_text(response)
-
         first_payload = ai.streaming_chat.call_args_list[0].args[0]
         second_payload = ai.streaming_chat.call_args_list[1].args[0]
-
         assert first_payload["messages"][0]["content"] == "FULL SYSTEM PROMPT"
-        assert second_payload["messages"][0]["content"] == get_summary_system_prompt("nl")
-        assert second_payload["messages"][0]["content"] != "FULL SYSTEM PROMPT"
+        assert second_payload["messages"][0]["content"] == SUMMARY_SYSTEM_PROMPT_DEFAULT
         assert second_payload["messages"][1]["content"] == "volledig antwoord"
         assert second_payload["options"]["num_predict"] == SUMMARY_MAX_TOKENS
+
+    @pytest.mark.asyncio
+    async def test_include_summary_false_skips_phase_two(self):
+        from app.pipelines.steps.f_llm import StreamTwoPhaseLlmResponse
+
+        ai = MagicMock()
+        ai.streaming_chat.side_effect = [
+            _sse_response({"token": "answer"}),
+            _sse_response({"token": "should-not-appear"}),
+        ]
+        step = StreamTwoPhaseLlmResponse(ai)
+        response = await step.run(
+            system_prompt="FULL SYSTEM PROMPT",
+            user_prompt="user prompt",
+            language="en",
+            llm_options={},
+            initial_event=None,
+            sources_event=None,
+            request_start=None,
+            include_summary=False,
+        )
+        text = await _collect_stream_text(response)
+        assert "answer" in text
+        assert "phase_change" not in text
+        assert "should-not-appear" not in text
+        assert "[DONE]" in text
+        assert ai.streaming_chat.call_count == 1
+
+
+class TestBuild:
+    """``build_pipeline_user_message`` joins entity context, sections, and language clause."""
+
+    def test_includes_entity_context(self):
+        e = entity()
+        result = build_pipeline_user_message(e, "Tell me about research.")
+        assert e.context_text() in result
+
+    def test_includes_pipeline_prompt(self):
+        result = build_pipeline_user_message(entity(), "Write a summary.")
+        assert "Write a summary." in result
+
+    def test_includes_language_prompt(self):
+        result = build_pipeline_user_message(entity(), "prompt", "nl")
+        assert "dutch" in result.lower()
+
+    def test_default_language_is_english(self):
+        result = build_pipeline_user_message(entity(), "prompt")
+        assert "english" in result.lower()
+
+    def test_filters_out_none_sections(self):
+        result = build_pipeline_user_message(entity(), "prompt", "en", "section1", None, "section3")
+        assert "section1" in result
+        assert "section3" in result
+
+    def test_filters_out_empty_sections(self):
+        result = build_pipeline_user_message(entity(), "prompt", "en", "section1", "", "section3")
+        assert "section1" in result
+        assert "section3" in result
+
+
+class TestRankedHeader:
+    """Ranked-section header line for SYSTEM_PROMPT_RANKED pipelines."""
+
+    def test_singular_entry(self):
+        assert format_ranked_section_header("Organizations", 1) == "Organizations (complete list: 1 entry)"
+
+    def test_plural_entries(self):
+        assert format_ranked_section_header("Organizations", 5) == "Organizations (complete list: 5 entries)"
+
+    def test_zero_entries(self):
+        result = format_ranked_section_header("Collaborators", 0)
+        assert "0 entries" in result
+
+
+class TestPubEntry:
+    """Publication (core, abstract) tuple formatting."""
+
+    def test_basic_entry(self):
+        core, abstract = format_publication_entry("10.1/test", "Paper Title", 2024, "article", "Some abstract.")
+        assert "DOI: 10.1/test" in core
+        assert "Title: Paper Title" in core
+        assert "Year: 2024" in core
+        assert "Category: article" in core
+        assert abstract == "Abstract: Some abstract."
+
+    def test_missing_title_omitted(self):
+        core, _ = format_publication_entry("10.1/test", None, 2024, "article", "")
+        assert "Title:" not in core
+
+    def test_missing_year_omitted(self):
+        core, _ = format_publication_entry("10.1/test", "T", None, "article", "")
+        assert "Year:" not in core
+
+    def test_missing_category_omitted(self):
+        core, _ = format_publication_entry("10.1/test", "T", 2024, None, "")
+        assert "Category:" not in core
+
+    def test_authors_included_when_provided(self):
+        core, _ = format_publication_entry(
+            "10.1/test", "T", 2024, "article", "", authors=["A", "B"]
+        )
+        assert core.endswith("Authors: A; B")
+
+    def test_empty_abstract_returns_empty_string(self):
+        _, abstract = format_publication_entry("10.1/test", "T", 2024, "article", "")
+        assert abstract == ""
+
+    def test_long_abstract_is_truncated(self):
+        long_text = "word " * 300  # 1500 chars
+        _, abstract = format_publication_entry("10.1/test", "T", 2024, "article", long_text)
+        assert len(abstract) < 900
+        assert abstract.endswith("…")
+
+
+class TestFindAbstract:
+    """Abstract resolution across merged DOI versions."""
+
+    class _Pub:
+        def __init__(self, doi, versions=None):
+            self.doi = doi
+            self.versions = versions
+
+    def test_finds_by_primary_doi(self):
+        pub = self._Pub("10.1/a")
+        assert resolve_abstract_for_publication(pub, {"10.1/a": "Abstract A"}) == "Abstract A"
+
+    def test_finds_by_version_doi(self):
+        pub = self._Pub("10.1/a", versions=[{"doi": "10.1/v1"}])
+        assert resolve_abstract_for_publication(pub, {"10.1/v1": "Version abstract"}) == "Version abstract"
+
+    def test_returns_empty_when_not_found(self):
+        pub = self._Pub("10.1/a")
+        assert resolve_abstract_for_publication(pub, {"10.1/other": "Nope"}) == ""
+
+    def test_primary_doi_preferred_over_version(self):
+        pub = self._Pub("10.1/a", versions=[{"doi": "10.1/v1"}])
+        abstracts = {"10.1/a": "Primary", "10.1/v1": "Version"}
+        assert resolve_abstract_for_publication(pub, abstracts) == "Primary"
+
+    def test_none_versions_handled(self):
+        pub = self._Pub("10.1/a", versions=None)
+        assert resolve_abstract_for_publication(pub, {}) == ""
+
+
+class TestPipelineRequestTopicValidation:
+    """Pydantic rejects oversized topic strings before the pipeline runs."""
+
+    def test_topic_max_length_enforced(self, client):
+        resp = client.post(
+            "/pipeline/laymansummary",
+            json={"entity": ENTITY_PAYLOAD, "topic": "x" * 201},
+        )
+        assert resp.status_code == 422

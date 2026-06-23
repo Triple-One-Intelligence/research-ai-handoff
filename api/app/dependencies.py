@@ -14,7 +14,7 @@ from app.repositories.publications import PublicationsRepository
 # Centralising them here means construction changes (e.g. a new constructor argument)
 # only need to be made in one place rather than in every file that uses the type.
 #
-# Note: AIServiceDep intentionally lives in services/pipeline.py rather than here.
+# Note: AIServiceDep intentionally lives in services/pipeline_instrumentation.py rather than here.
 # Moving it here would create a circular import:
 #   dependencies.py → services/ai.py → dependencies.py (for HttpClientDep).
 

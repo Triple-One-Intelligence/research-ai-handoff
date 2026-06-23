@@ -4,7 +4,7 @@
 
 import base64
 import json
-from typing import Any
+from typing import Any, TypeVar
 
 from app.exceptions import InvalidCursorError
 from app.schemas.connections import (
@@ -142,7 +142,10 @@ def extract_organization_cursor(organizations: list[Organization], limit: int) -
         return None
     if not isinstance(last.name, str) or not last.name.strip():
         return None
-    return encode_cursor({"name": last.name.lower(), "organization_id": last.organization_id})
+    # sort_name is the exact Cypher keyset value; on org pages it is a composite
+    # (relation rank + name) so falling back to name.lower() would skip rows.
+    sort_value = last.sort_name if isinstance(last.sort_name, str) and last.sort_name else last.name.lower()
+    return encode_cursor({"name": sort_value, "organization_id": last.organization_id})
 
 
 # extract_publication_cursor operates on raw Cypher rows (before format_publications converts
@@ -195,7 +198,10 @@ def extract_publication_cursor(
 # Slices the over-fetched list back to the requested page size.
 # The extra item is intentionally left in the list until after cursor extraction —
 # its presence is what signals that another page exists.
-def trim_page[T](items: list[T], limit: int) -> list[T]:
+T = TypeVar("T")
+
+
+def trim_page(items: list[T], limit: int) -> list[T]:
     if limit < 1:
         return []
     return items[:limit]

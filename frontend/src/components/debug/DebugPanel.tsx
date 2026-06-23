@@ -90,6 +90,9 @@ export const DebugPanel = ({ info }: DebugPanelProps) => {
   const embedCacheHit = info.embed_cache_hit as boolean | undefined;
   const hydeCacheHit = info.hyde_cache_hit as boolean | undefined;
   const rankedCount = info.ranked_list_count as number | undefined;
+  // Pipeline id for the debug header: backend sends `prompt_type`; `pipeline` is a legacy alias.
+  const pipelineLabel =
+    ((info.pipeline as string | undefined) ?? (info.prompt_type as string | undefined)) ?? "unknown";
 
   // Status-strip fields — surfaced in a pill row directly under the summary so the
   // RAG state for this turn is readable at a glance without expanding any section.
@@ -106,12 +109,24 @@ export const DebugPanel = ({ info }: DebugPanelProps) => {
     switch (strategy) {
       case "vector_hyde":
         return { label: "vector + HyDE", cls: "rag-debug-chip rag-debug-chip-accent" };
+      case "vector_topic":
+        return { label: "vector (topic)", cls: "rag-debug-chip rag-debug-chip-accent" };
+      case "vector_global_topic":
+        return { label: "vector (global topic)", cls: "rag-debug-chip rag-debug-chip-accent" };
+      case "vector_topic_fallback_graph":
+        return { label: "vector → graph fallback", cls: "rag-debug-chip rag-debug-chip-dropped" };
       case "graph_first":
         return { label: "graph-first", cls: "rag-debug-chip rag-debug-chip-kept" };
       case "graph_recent":
         return { label: "graph (recent)", cls: "rag-debug-chip rag-debug-chip-muted" };
       case "graph_ranked":
         return { label: "graph (ranked)", cls: "rag-debug-chip rag-debug-chip-muted" };
+      case "graph_ranked_topic_hint":
+        return { label: "graph (ranked, topic hint)", cls: "rag-debug-chip rag-debug-chip-muted" };
+      case "topic_mined":
+        return { label: "topic-mined", cls: "rag-debug-chip rag-debug-chip-kept" };
+      case "canonical_topic":
+        return { label: "canonical topic", cls: "rag-debug-chip rag-debug-chip-kept" };
       default:
         return { label: strategy ?? "?", cls: "rag-debug-chip rag-debug-chip-muted" };
     }
@@ -161,7 +176,7 @@ export const DebugPanel = ({ info }: DebugPanelProps) => {
   return (
     <details className="rag-debug" open>
       <summary>
-        RAG Debug &middot; {(info.pipeline as string) ?? "unknown"} &middot;{" "}
+        RAG Debug &middot; {pipelineLabel} &middot;{" "}
         {strategyChip.label} &middot; {publicationsFound} pubs &middot; {finalModel}
         {hydeUsed ? (hydeCacheHit === true ? " • HyDE (cache)" : " • HyDE (generated)") : ""}
         {yearFilterActive ? ` • year ${yearFilter?.from ?? "…"}–${yearFilter?.to ?? "…"}` : ""}

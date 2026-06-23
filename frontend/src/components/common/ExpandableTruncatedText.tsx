@@ -107,7 +107,7 @@ function ExpandableTruncatedText({
       {showToggle && isTruncated ? (
         <button
           type="button"
-          className={`expandable-truncated-text__toggle ${isExpanded ? 'expandable-truncated-text__toggle--expanded' : ''}`}
+          className="btn btn--xs"
           aria-label={isExpanded ? collapseLabel : expandLabel}
           aria-expanded={isExpanded}
           onClick={onToggleClick}
@@ -116,8 +116,6 @@ function ExpandableTruncatedText({
           {isExpanded ? (
             <svg
               className="expandable-truncated-text__collapse-icon"
-              width="12"
-              height="12"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"

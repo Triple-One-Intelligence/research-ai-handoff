@@ -1,0 +1,38 @@
+# This program has been developed by students from the bachelor Computer Science at Utrecht
+# University within the Software Project course.
+# © Copyright Utrecht University (Department of Information and Computing Sciences)
+
+# Staging Neo4j: the graph built by the silver chain is imported here
+# (scripts/import_neo4j_staging.sh) and the API serves from it via
+# REMOTE_NEO4J_URL. Managed by systemd so it survives reboots — it used to be
+# a manual `podman run`, which silently disappeared on restart and took the
+# API down with it.
+
+[Unit]
+Description=Research AI staging Neo4j (active graph for the API)
+
+[Service]
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=0
+StartLimitBurst=0
+
+[Container]
+ContainerName=research-ai-neo4j-staging
+Image=docker.io/library/neo4j:5
+Network=research-ai-net
+
+# Only NEO4J_AUTH lives here (written by import_neo4j_staging.sh, mode 0600);
+# the main env file holds unrelated secrets the DB container must not see.
+EnvironmentFile=/etc/research-ai/neo4j-staging.env
+
+PublishPort=127.0.0.1:7688:7687
+PublishPort=127.0.0.1:7475:7474
+
+Environment=NEO4J_server_memory_heap_max__size=4G
+Environment=NEO4J_server_memory_pagecache_size=4G
+
+Volume=neo4j-staging-data:/data
+
+# [Install] section is appended at install time by `make deploy` when
+# AUTOSTART_ON_BOOT=true in research-ai-prod.env. Do not add one here.

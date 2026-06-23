@@ -1,0 +1,44 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.model-selector {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Give the trigger enough room so model ids like "command-r7b:latest" aren't clipped,
+ * while capping it so a very long id ellipsizes instead of pushing the header around. */
+.model-selector .select-disclosure {
+  min-width: 9.5rem;
+}
+
+.model-selector .select-disclosure > summary.btn {
+  min-width: 9.5rem;
+  max-width: 14rem;
+  justify-content: space-between;
+  gap: 0.4rem;
+  /* Roomy enough vertically that descenders (g, y, q) don't get clipped. */
+  min-height: 2.1rem;
+  line-height: 1.4;
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+}
+
+.model-selector .select-disclosure > summary.btn * {
+  line-height: 1.4;
+}
+
+/* The floating option panel should be at least as wide as the trigger so full ids show. */
+.model-selector .select-disclosure-body {
+  min-width: 11rem;
+}
+
+.model-selector-loading {
+  display: inline-flex;
+  align-items: center;
+  min-width: 9.5rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary, #5a6577);
+}

@@ -2,11 +2,19 @@
 // University within the Software Project course.
 // © Copyright Utrecht University (Department of Information and Computing Sciences)
 
-MATCH (org:RicgraphNode {value: $entityId})
-      -[:LINKS_TO]-(root:RicgraphNode {name: 'person-root'})
-      -[:LINKS_TO]-(other:RicgraphNode {category: 'organization'})
+// Organizations sharing members with the given org (and its sub-units via PART_OF).
+// Both descendants and ancestors of the org are excluded — "Universiteit Utrecht is
+// related to its own faculty" carries no information.
+MATCH (org:Organization {id: $entityId})
+MATCH (org)<-[:PART_OF*0..]-(unit:Organization)<-[:AFFILIATED_WITH]-(member:Person)
+WITH org, collect(DISTINCT member) AS members
+UNWIND members AS member
+MATCH (member)-[:AFFILIATED_WITH]->(other:Organization)
 WHERE other <> org
-WITH DISTINCT other, count(DISTINCT root) AS sharedMembers
-RETURN other.value AS name, sharedMembers
-ORDER BY sharedMembers DESC
+  AND NOT (other)-[:PART_OF*1..]->(org)
+  AND NOT (org)-[:PART_OF*1..]->(other)
+WITH other, count(DISTINCT member) AS sharedMembers
+RETURN other.name AS name, other.id AS organization_id,
+       coalesce(other.is_uu, false) AS is_internal, sharedMembers
+ORDER BY sharedMembers DESC, name ASC
 LIMIT $limit

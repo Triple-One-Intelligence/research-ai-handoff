@@ -133,21 +133,24 @@ def test_get_members_returns_empty_for_person():
     assert service.get_members("person-1", "person", 10) == []
 
 
-def test_get_connections_invalid_entity_type_raises():
+@pytest.mark.asyncio
+async def test_get_connections_invalid_entity_type_raises():
     service, _ = _service()
     with pytest.raises(InvalidEntityTypeError):
-        service.get_connections("id", "invalid_type")
+        await service.get_connections("id", "invalid_type")
 
 
-def test_get_connections_invalid_entity_type_message():
+@pytest.mark.asyncio
+async def test_get_connections_invalid_entity_type_message():
     service, _ = _service()
     with pytest.raises(InvalidEntityTypeError, match="must be 'person' or 'organization'"):
-        service.get_connections("id", "unknown_type")
+        await service.get_connections("id", "unknown_type")
 
 
-def test_get_connections_person_returns_structure():
+@pytest.mark.asyncio
+async def test_get_connections_person_returns_structure():
     service, _ = _service([])
-    result = service.get_connections("p1", "person")
+    result = await service.get_connections("p1", "person")
     assert "collaborators" in result
     assert "publications" in result
     assert "organizations" in result
@@ -155,9 +158,10 @@ def test_get_connections_person_returns_structure():
     assert result["members"] == []
 
 
-def test_get_connections_organization_returns_structure():
+@pytest.mark.asyncio
+async def test_get_connections_organization_returns_structure():
     service, _ = _service([])
-    result = service.get_connections("o1", "organization")
+    result = await service.get_connections("o1", "organization")
     assert "collaborators" in result
     assert "publications" in result
     assert "organizations" in result
@@ -165,9 +169,32 @@ def test_get_connections_organization_returns_structure():
     assert result["collaborators"] == []
 
 
-def test_get_connections_repo_exception_propagates():
+@pytest.mark.asyncio
+async def test_get_connections_repo_exception_propagates():
     mock_repo = MagicMock()
     mock_repo.get_person_publications.side_effect = RuntimeError("driver not initialized")
     service = ConnectionsService(repo=mock_repo)
     with pytest.raises(RuntimeError, match="driver not initialized"):
-        service.get_connections("p1", "person")
+        await service.get_connections("p1", "person")
+
+
+@pytest.mark.asyncio
+async def test_get_connections_person_invokes_all_three_repo_branches():
+    # Confirms the asyncio.gather wires up the three concurrent sub-calls correctly.
+    # If any branch is silently skipped the parallelisation win turns into a missing collection.
+    service, repo = _service([])
+    await service.get_connections("p1", "person")
+    repo.get_person_publications.assert_called_once()
+    repo.get_person_collaborators.assert_called_once()
+    repo.get_person_organizations.assert_called_once()
+    repo.get_org_members.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_get_connections_organization_invokes_members_not_collaborators():
+    service, repo = _service([])
+    await service.get_connections("o1", "organization")
+    repo.get_org_publications.assert_called_once()
+    repo.get_org_related_orgs.assert_called_once()
+    repo.get_org_members.assert_called_once()
+    repo.get_person_collaborators.assert_not_called()

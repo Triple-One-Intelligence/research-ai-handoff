@@ -17,12 +17,21 @@ client = httpx.Client(verify=False, timeout=TIMEOUT, follow_redirects=True)
 pytestmark = pytest.mark.smoke
 
 
+def _neo4j_url() -> str:
+    # Unit tests seed REMOTE_NEO4J_URL with this placeholder for import-time settings.
+    # Smoke tests should still target the local SSH tunnel unless a real URL is provided.
+    url = os.environ.get("REMOTE_NEO4J_URL", "")
+    return "bolt://localhost:7687" if url in ("", "bolt://test") else url
+
+
 def _port_open(port: int) -> bool:
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=2.0):
-            return True
-    except (ConnectionRefusedError, TimeoutError, OSError):
-        return False
+    for host in ("localhost", "127.0.0.1", "::1"):
+        try:
+            with socket.create_connection((host, port), timeout=2.0):
+                return True
+        except (ConnectionRefusedError, TimeoutError, OSError):
+            continue
+    return False
 
 
 class TestPorts:
@@ -101,7 +110,7 @@ class TestNeo4j:
         from neo4j import GraphDatabase
 
         driver = GraphDatabase.driver(
-            os.environ.get("REMOTE_NEO4J_URL", "bolt://localhost:7687"),
+            _neo4j_url(),
             auth=(os.environ.get("REMOTE_NEO4J_USER", "neo4j"), os.environ.get("REMOTE_NEO4J_PASS", "")),
         )
         try:

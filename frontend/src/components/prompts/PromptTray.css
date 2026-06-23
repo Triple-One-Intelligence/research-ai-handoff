@@ -3,36 +3,166 @@
  * © Copyright Utrecht University (Department of Information and Computing Sciences)
  */
 
-/* Large variant — grid layout for prominent buttons */
-.prompt-tray--large {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
+/* Wrapper keeps buttons and topic input together as one unit */
+.prompt-tray-wrapper {
+  display: flex;
+  flex-direction: column;
 }
 
-/* Small variant — horizontal row below AI output */
-.prompt-tray--small {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+.prompt-tray-wrapper--large {
+  gap: 1.25rem;
+}
+
+.prompt-tray-wrapper--small {
   gap: 0.5rem;
   margin-top: 1rem;
 }
 
-/* Stop button lives at the end of the small tray while a turn is streaming */
-.prompt-tray-stop-btn {
-  margin-left: auto;
-  padding: 0.4rem 1.2rem;
-  font-size: 0.85rem;
-  color: #dc2626;
-  background: transparent;
-  border: 1px solid #dc2626;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+/* Large variant — grid layout for prominent buttons */
+.prompt-tray--large {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem;
+  align-items: stretch;
 }
 
-.prompt-tray-stop-btn:hover {
-  background: #dc2626;
-  color: #fff;
+.prompt-tray--large > .prompt-btn--lg {
+  align-items: center;
+}
+
+.prompt-tray--large > .prompt-btn--lg .btn__icon .icon-badge {
+  flex-shrink: 0;
+}
+
+.prompt-tray--large .btn__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.prompt-tray--large .btn__description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Small variant — horizontal row below AI output */
+.prompt-tray--small {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.prompt-tray--small > .prompt-btn--sm {
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+.prompt-tray--small > .prompt-btn--sm .btn__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Wrapper around the small tray that hosts the mobile collapse toggle. On
+ * desktop the wrapper is transparent and the toggle button is hidden. */
+.prompt-tray-wrap {
+  --prompt-tray-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --prompt-tray-duration: 0.32s;
+
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.prompt-tray-wrap-toggle {
+  display: none;
+}
+
+/* Stop button lives at the end of the small tray while a turn is streaming */
+.prompt-tray-stop {
+  margin-left: 0;
+  justify-self: end;
+  width: auto;
+}
+
+@media (max-width: 767px) {
+  .prompt-tray--large {
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+  }
+
+  .prompt-tray--small {
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+  }
+
+  .prompt-tray-wrap-body {
+    overflow: hidden;
+    max-height: 70dvh;
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      max-height var(--prompt-tray-duration) var(--prompt-tray-ease),
+      opacity calc(var(--prompt-tray-duration) * 0.65) var(--prompt-tray-ease),
+      transform var(--prompt-tray-duration) var(--prompt-tray-ease);
+    transition-delay: calc(var(--prompt-tray-duration) * 0.15), 0s, 0s;
+  }
+
+  .prompt-tray-wrap--closed .prompt-tray-wrap-body {
+    max-height: 0;
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition-delay: 0s, 0s, 0s;
+  }
+
+  .prompt-tray-wrap-toggle {
+    --handle-width: 2.5rem;
+    --handle-height: 2.5rem;
+
+    display: inline-flex;
+    position: fixed;
+    bottom: calc(var(--mobile-bottom-fab-offset) + var(--copyright-footer-height));
+    left: 1rem;
+    width: var(--handle-width);
+    height: var(--handle-height);
+    min-height: var(--handle-height);
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: var(--white);
+    box-shadow: var(--shadow);
+    color: var(--text-secondary);
+    z-index: 30;
+  }
+
+  .btn.btn--icon.prompt-tray-wrap-toggle:hover:not(:disabled) {
+    background-color: var(--hover);
+    box-shadow: var(--shadow);
+  }
+
+  .prompt-tray-wrap-toggle__icon {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    transform: rotate(-90deg);
+    transition: transform var(--prompt-tray-duration) var(--prompt-tray-ease);
+  }
+
+  .prompt-tray-wrap-toggle--open .prompt-tray-wrap-toggle__icon {
+    transform: rotate(90deg);
+  }
+
+  .prompt-tray-wrap-toggle:hover:not(:disabled) {
+    color: var(--accent-red);
+  }
 }

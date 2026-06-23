@@ -158,7 +158,7 @@ class TestCORSIntegration:
         resp = _client.options(
             f"{API_BASE}/health",
             headers={
-                "Origin": "http://localhost:3000",
+                "Origin": "http://localhost:5173",
                 "Access-Control-Request-Method": "GET",
             },
         )

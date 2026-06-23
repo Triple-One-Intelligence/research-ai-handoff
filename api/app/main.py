@@ -4,6 +4,7 @@
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -12,13 +13,60 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import settings
 from app.repositories import driver
 from app.routers import autocomplete, connections, entity, pipeline
+from app.utils.security import BodySizeLimitMiddleware, RateLimitMiddleware
 
 logging.basicConfig(level=settings.LOGLEVEL, format="%(levelname)s: %(message)s")
 log = logging.getLogger(__name__)
+
+# Budget for right-column (connections + autocomplete) endpoints in milliseconds.
+# Breaches are logged as warnings so ops sees slow Neo4j paths without needing a
+# dedicated metrics system. Tightening over time is the intent of the perf branch.
+_RIGHT_COLUMN_BUDGET_MS = 5_000
+# URL-path prefixes we want duration logging and budget warnings for. Pipeline calls
+# are excluded because they stream and their latency is already instrumented via TFFT.
+_RIGHT_COLUMN_PREFIXES = ("/connections", "/autocomplete", "/entity")
+
+
+class RightColumnTimingMiddleware(BaseHTTPMiddleware):
+    """Logs request duration for the endpoints the right column + search bar hit.
+
+    Always emits a debug line so profiling is on-tap; promotes to a warning when the
+    request exceeds ``_RIGHT_COLUMN_BUDGET_MS`` so SLO breaches land in production logs
+    even without RAG_TIMING. Only the matching URL prefixes are timed — other routes
+    (health, ready, pipelines) fall through untouched.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        # FastAPI mounts the app at root_path="/api"; middleware sees the raw scope path,
+        # which on the server becomes "/api/connections/…" but locally is "/connections/…".
+        # Stripping "/api" here makes the prefix check robust across both environments.
+        match_path = path[4:] if path.startswith("/api/") else path
+        if not any(match_path.startswith(p) for p in _RIGHT_COLUMN_PREFIXES):
+            return await call_next(request)
+
+        t0 = time.perf_counter()
+        try:
+            response = await call_next(request)
+        finally:
+            duration_ms = (time.perf_counter() - t0) * 1000.0
+        log.debug("%s %s duration_ms=%.1f", request.method, path, duration_ms)
+        if settings.RAG_TIMING:
+            log.info(
+                "rag_timing phase=right_column route=%s method=%s duration_ms=%.1f status=%d",
+                path, request.method, duration_ms, response.status_code,
+            )
+        if duration_ms > _RIGHT_COLUMN_BUDGET_MS:
+            log.warning(
+                "%s %s exceeded %dms budget: %.0fms",
+                request.method, path, _RIGHT_COLUMN_BUDGET_MS, duration_ms,
+            )
+        return response
 
 
 # lifespan manages resources that must exist for the entire process lifetime.
@@ -31,6 +79,27 @@ async def lifespan(app: FastAPI):
     driver.startup()
     async with httpx.AsyncClient() as http_client:
         app.state.http_client = http_client
+        # One shared pipeline registry for production: repositories wrap the Neo4j driver
+        # singleton and ``AIService`` is stateless aside from those references, so caching
+        # avoids rebuilding every step graph on each ``POST /pipeline/...`` request.
+        try:
+            from app.pipelines.registry import build_registry
+            from app.repositories.connections import ConnectionsRepository
+            from app.repositories.driver import get_driver
+            from app.repositories.publications import PublicationsRepository
+            from app.services.ai import AIService
+
+            neo_driver = get_driver()
+            publications_repo = PublicationsRepository(neo_driver)
+            connections_repo = ConnectionsRepository(neo_driver)
+            app.state.pipeline_registry = build_registry(
+                connections_repo,
+                publications_repo,
+                AIService(publications_repo, http_client),
+            )
+        except RuntimeError as exc:
+            log.warning("Pipeline registry cache skipped: %s", exc)
+            app.state.pipeline_registry = None
         yield
     driver.shutdown()
 
@@ -55,6 +124,15 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"],
 )
+
+# Registered after CORS so the timer captures the real handler duration and not the
+# CORS preflight overhead. Only matches the right-column prefixes — see the class docstring.
+app.add_middleware(RightColumnTimingMiddleware)
+
+# Abuse protection: outermost so floods are refused before any routing or body
+# parsing happens (Starlette middleware runs in reverse registration order).
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(BodySizeLimitMiddleware)
 
 app.include_router(connections.router)
 app.include_router(autocomplete.router)

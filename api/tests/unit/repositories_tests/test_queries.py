@@ -12,11 +12,17 @@ from app.repositories.queries import (
     _publications_cursor,
     _publications_order,
     org_members_query,
+    org_members_count_query,
     org_publications_query,
+    org_publications_count_query,
     org_related_orgs_query,
+    org_related_orgs_count_query,
     person_collaborators_query,
+    person_collaborators_count_query,
     person_organizations_query,
+    person_organizations_count_query,
     person_publications_query,
+    person_publications_count_query,
 )
 
 
@@ -127,8 +133,7 @@ def test_publications_order_year_modes(sort, expected_year_direction):
             person_collaborators_query,
             "name_asc",
             (
-                "MATCH (rootPerson:RicgraphNode {value: $rootValue})"
-                "-[:LINKS_TO]-(publication:RicgraphNode {name: 'DOI'})",
+                "MATCH (rootPerson:Person {id: $rootValue})-[coAuth:CO_AUTHORED]-(other:Person)",
                 "ORDER BY sortName ASC, author_id ASC",
                 "OR sortName > $cursorName",
             ),
@@ -141,12 +146,32 @@ def test_publications_order_year_modes(sort, expected_year_direction):
                 "OR sortName < $cursorName",
             ),
         ),
+        # Edge-driven collaborator sorts build a composite string key, so the keyset
+        # cursor machinery (ascending order) is unchanged.
+        (
+            person_collaborators_query,
+            "shared_desc",
+            (
+                "max(coalesce(coAuth.n_outputs, 0)) AS sharedOutputs",
+                "toString(1000000 - sharedOutputs)",
+                "ORDER BY sortName ASC, author_id ASC",
+            ),
+        ),
+        (
+            person_collaborators_query,
+            "recent_desc",
+            (
+                "max(coalesce(coAuth.last_year, 0)) AS lastCollabYear",
+                "toString(9999 - lastCollabYear)",
+                "ORDER BY sortName ASC, author_id ASC",
+            ),
+        ),
         (
             org_members_query,
             "name_desc",
             (
-                "MATCH (organization:RicgraphNode {value: $entityId})"
-                "-[:LINKS_TO]-(personRoot:RicgraphNode {name: 'person-root'})",
+                "MATCH (organization:Organization {id: $entityId})",
+                "<-[:AFFILIATED_WITH]-(member:Person)",
                 "ORDER BY sortName DESC, author_id DESC",
             ),
         ),
@@ -154,8 +179,7 @@ def test_publications_order_year_modes(sort, expected_year_direction):
             person_publications_query,
             "title_desc",
             (
-                "MATCH (rootPerson:RicgraphNode {value: $rootValue})"
-                "-[:LINKS_TO]-(publication:RicgraphNode {name: 'DOI'})",
+                "MATCH (rootPerson:Person {id: $rootValue})-[:AUTHORED]->(publication:ResearchOutput)",
                 "ORDER BY representativeYearGroup DESC, publicationSortKey DESC, representative.doi DESC",
                 "representativeYearGroup < toInteger($cursorHasYear)",
             ),
@@ -164,8 +188,8 @@ def test_publications_order_year_modes(sort, expected_year_direction):
             org_publications_query,
             "year_asc",
             (
-                "MATCH (organization:RicgraphNode {value: $entityId})"
-                "-[:LINKS_TO]-(:RicgraphNode {name: 'person-root'})",
+                "MATCH (organization:Organization {id: $entityId})",
+                "-[:AUTHORED]->(publication:ResearchOutput)",
                 "ORDER BY representativeYearGroup DESC, representativeSortYear ASC,"
                 " publicationSortKey ASC, representative.doi ASC",
                 "OR (representativeYearGroup = toInteger($cursorHasYear) AND representativeSortYear > toInteger($cursorYear))",
@@ -175,8 +199,7 @@ def test_publications_order_year_modes(sort, expected_year_direction):
             person_organizations_query,
             "name_desc",
             (
-                "MATCH (rootPerson:RicgraphNode {value: $rootValue})"
-                "-[:LINKS_TO]-(organization:RicgraphNode {category: 'organization'})",
+                "MATCH (rootPerson:Person {id: $rootValue})-[aff:AFFILIATED_WITH]->(organization:Organization)",
                 "ORDER BY sortName DESC, organization_id DESC",
                 "OR sortName < $cursorName",
             ),
@@ -185,8 +208,8 @@ def test_publications_order_year_modes(sort, expected_year_direction):
             org_related_orgs_query,
             "name_asc",
             (
-                "MATCH (organization:RicgraphNode {value: $entityId})"
-                "-[:LINKS_TO]-(:RicgraphNode {name: 'person-root'})",
+                "MATCH (organization:Organization {id: $entityId})",
+                "<-[:AFFILIATED_WITH]-(:Person)-[:AFFILIATED_WITH]->(rel:Organization)",
                 "ORDER BY sortName ASC, organization_id ASC",
                 "OR sortName > $cursorName",
             ),
@@ -202,3 +225,70 @@ def test_query_builders_include_expected_sort_and_cursor_clauses(
     for bit in expected_bits:
         assert bit in query
     assert query.endswith("LIMIT $limit\n")
+
+
+@pytest.mark.parametrize(
+    "query_builder,expected_bits",
+    [
+        (
+            person_collaborators_count_query,
+            (
+                "PEOPLE_NAME_RESOLUTION",
+                "WHERE ($nameFilter IS NULL OR sortName CONTAINS toLower($nameFilter))",
+                "($internalFilter IS NULL OR is_internal = $internalFilter)",
+                "WITH DISTINCT author_id LIMIT $countCap",
+            ),
+        ),
+        (
+            org_members_count_query,
+            (
+                "PEOPLE_NAME_RESOLUTION",
+                "WHERE ($nameFilter IS NULL OR sortName CONTAINS toLower($nameFilter))",
+                "($internalFilter IS NULL OR is_internal = $internalFilter)",
+                "WITH DISTINCT author_id LIMIT $countCap",
+            ),
+        ),
+        (
+            person_organizations_count_query,
+            (
+                "toLower(coalesce(organization.name, '')) AS sortName",
+                "WHERE ($nameFilter IS NULL OR sortName CONTAINS toLower($nameFilter))",
+                "($internalFilter IS NULL OR is_internal = $internalFilter)",
+                "WITH DISTINCT organization LIMIT $countCap",
+            ),
+        ),
+        (
+            org_related_orgs_count_query,
+            (
+                "toLower(coalesce(organization.name, '')) AS sortName",
+                "WHERE ($nameFilter IS NULL OR sortName CONTAINS toLower($nameFilter))",
+                "($internalFilter IS NULL OR is_internal = $internalFilter)",
+                "WITH DISTINCT organization LIMIT $countCap",
+            ),
+        ),
+        (
+            person_publications_count_query,
+            (
+                "trim(coalesce(publication.title, '')) AS normalizedTitle",
+                "WHERE $titleFilter IS NULL OR toLower(normalizedTitle) CONTAINS toLower($titleFilter)",
+                "WITH publication LIMIT $countCap",
+            ),
+        ),
+        (
+            org_publications_count_query,
+            (
+                "trim(coalesce(publication.title, '')) AS normalizedTitle",
+                "WHERE $titleFilter IS NULL OR toLower(normalizedTitle) CONTAINS toLower($titleFilter)",
+                "WITH publication LIMIT $countCap",
+            ),
+        ),
+    ],
+)
+def test_count_queries_include_filter_contracts(query_builder, expected_bits):
+    query = query_builder()
+    for bit in expected_bits:
+        if bit == "PEOPLE_NAME_RESOLUTION":
+            assert "coalesce(personNode.display_name, personNode.name) AS rawName" in query
+            assert "sortName" in query
+        else:
+            assert bit in query

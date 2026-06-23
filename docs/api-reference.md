@@ -118,6 +118,42 @@ Returns the most notable connections for an entity for use in AI prompt context.
 
 ---
 
+## GET /connections/counts
+
+Returns capped section sizes for badge display (avoids full enumeration for large entities).
+
+| Param | Type | Default |
+| --- | --- | --- |
+| `entity_id` | str | required |
+| `entity_type` | `person\|organization` | required |
+| `publication_year_from` | int | — |
+| `publication_year_to` | int | — |
+| `people_name_filter` | str | — |
+| `publications_title_filter` | str | — |
+| `organizations_name_filter` | str | — |
+
+```json
+{"entity_id": "...", "entity_type": "...", "collaborators": 12, "publications": 47, "organizations": 3, "members": 0}
+```
+
+---
+
+## GET /connections/publication
+
+Returns full details for a single publication by DOI.
+
+| Param | Type | Required |
+| --- | --- | --- |
+| `doi` | str | yes |
+
+```json
+{"doi": "...", "title": "string|null", "year": 2024, "category": "string|null", "abstract": "string|null", "authors": [{"author_id": "string", "name": "string"}]}
+```
+
+Errors: 404 (DOI not found), 500
+
+---
+
 ## GET /connections/collaborators
 
 | Param | Type | Default |
@@ -127,6 +163,10 @@ Returns the most notable connections for an entity for use in AI prompt context.
 | `limit` | int | 50 (1–200) |
 | `cursor` | str | — |
 | `sort` | `name_asc\|name_desc` | `name_asc` |
+| `name_filter` | str | — |
+| `internal` | bool | — (both) |
+
+`internal=true` returns only UU-affiliated collaborators; `internal=false` returns only external.
 
 ```json
 {"entity_id": "...", "entity_type": "...", "collaborators": [...], "cursor": "string|null"}
@@ -145,6 +185,7 @@ Returns the most notable connections for an entity for use in AI prompt context.
 | `sort` | `year_desc\|year_asc\|title_asc\|title_desc` | `year_desc` |
 | `publication_year_from` | int | — |
 | `publication_year_to` | int | — |
+| `title_filter` | str | — |
 
 ```json
 {"entity_id": "...", "entity_type": "...", "publications": [...], "cursor": "string|null"}
@@ -161,6 +202,8 @@ Returns the most notable connections for an entity for use in AI prompt context.
 | `limit` | int | 50 (1–200) |
 | `cursor` | str | — |
 | `sort` | `name_asc\|name_desc` | `name_asc` |
+| `name_filter` | str | — |
+| `internal` | bool | — (both) |
 
 ```json
 {"entity_id": "...", "entity_type": "...", "organizations": [...], "cursor": "string|null"}
@@ -177,10 +220,80 @@ Returns the most notable connections for an entity for use in AI prompt context.
 | `limit` | int | 50 (1–200) |
 | `cursor` | str | — |
 | `sort` | `name_asc\|name_desc` | `name_asc` |
+| `name_filter` | str | — |
 
 ```json
 {"entity_id": "...", "entity_type": "...", "members": [...], "cursor": "string|null"}
 ```
+
+---
+
+## GET /entity/info
+
+Returns profile info for a person: departments, affiliation, ORCID, OpenAlex id, etc.
+
+| Param | Type | Required |
+| --- | --- | --- |
+| `entity_id` | str | yes |
+| `entity_type` | `person` | yes (must be `person`) |
+
+```json
+{
+  "author_id": "string",
+  "name": "string",
+  "departments": ["string"],
+  "is_uu": true,
+  "organization": "string|null",
+  "orcid": "string|null",
+  "openalex_id": "string|null",
+  "name_variant": "string|null",
+  "n_outputs": 42,
+  "scopus_id": "string|null",
+  "isni": "string|null",
+  "affiliations": [{"name": "string", "start": "string|null", "end": "string|null", "current": true, "is_uu": true}]
+}
+```
+
+Errors: 422 (entity_type ≠ person), 404 (not found), 500
+
+---
+
+## GET /entity/orginfo
+
+Returns minimal info for an organization: display name and UU flag.
+
+| Param | Type | Required |
+| --- | --- | --- |
+| `entity_id` | str | yes |
+
+```json
+{"name": "string", "is_uu": true}
+```
+
+Errors: 404 (not found), 500
+
+---
+
+## GET /models
+
+Returns chat models available in Ollama (excluding the embedding model), with a `supports_thinking` flag per model.
+
+```json
+[{"name": "gemma4:26b", "supports_thinking": true}, ...]
+```
+
+---
+
+## GET /config
+
+Returns frontend-relevant deployment flags (no secrets).
+
+```json
+{"demo_mode": false, "harvesting": false}
+```
+
+`demo_mode` enables the model picker, thinking toggle, and debug-panel switch in the UI header.
+`harvesting` switches the UI to a "database offline" banner.
 
 ---
 
@@ -190,32 +303,41 @@ Streams LLM output as Server-Sent Events.
 
 **prompt_type values:**
 
-| Value | Person | Organization |
-| --- | --- | --- |
-| `executiveSummary` | ✓ | ✓ |
-| `laymanSummary` | ✓ | ✓ |
-| `cv` | ✓ | — |
-| `topOrganizations` | ✓ | ✓ |
-| `topCollaborators` | ✓ | ✓ |
-| `recentPublications` | ✓ | ✓ |
+| Value | Person | Organization | Topic required |
+| --- | --- | --- | --- |
+| `laymanSummary` | ✓ | ✓ | — |
+| `cv` | ✓ | — | — |
+| `topOrganizations` | ✓ | ✓ | — |
+| `topCollaborators` | ✓ | ✓ | — |
+| `recentPublications` | ✓ | ✓ | — |
+| `recentPublicationsByTopic` | ✓ | ✓ | optional |
+| `outputMatchingOnSubject` | ✓ | ✓ | required |
+| `topResearchTopics` | ✓ | ✓ | required |
+| `topExternalCollaborationsOnSubject` | ✓ | ✓ | required |
+| `externalCollaborationPartners` | ✓ | ✓ | — |
+| `topicExperts` | — | ✓ | required |
 
 **Request body:**
 
 ```json
-{"entity": {"id": "string", "type": "person", "label": "string"}, "language": "en"}
+{
+  "entity": {"id": "string", "type": "person|organization", "label": "string"},
+  "language": "en",
+  "topic": "string"
+}
 ```
 
-`language`: `"en"` (default) or `"nl"`
+`language`: `"en"` (default) or `"nl"`. `topic`: free-text subject for topic-focused pipelines.
 
 **SSE stream:**
 
 ```
 data: {"token": "..."}\n\n   ← repeated for each token (phase 1: full answer)
 data: {"phase_change": true}\n\n
-data: {"token": "..."}\n\n   ← repeated for each token (phase 2: short summary)
+data: {"token": "..."}\n\n   ← repeated for each token (phase 2: short summary, narrative pipelines only)
 data: [DONE]\n\n
 ```
 
 On error: `data: {"error": "..."}\n\n` followed by `data: [DONE]\n\n`
 
-Errors: 404 (unknown type), 400 (cv on non-person), 503 (retrieval failed)
+Errors: 422 (unknown pipeline type), 400 (cv on non-person; topicExperts on non-org or without topic), 503 (retrieval failed)

@@ -1,46 +1,139 @@
 {
+  "notFound": {
+    "title": "Pagina niet gevonden",
+    "description": "De pagina die je zoekt bestaat niet of is verplaatst.",
+    "homeButton": "Terug naar home"
+  },
   "header": {
-    "title": "Research AI Assistant"
+    "title": "Research AI Assistant",
+    "docsLink": "Zo werkt het"
+  },
+  "documentation": {
+    "navAriaLabel": "Documentatie",
+    "goBack": "Terug"
   },
   "searchbar": {
     "placeholder": "Zoek naar een persoon of organisatie...",
-    "label": "Zoek organisatie of persoon"
+    "placeholderShort": "Zoek",
+    "placeholderFull": "Zoek naar een onderzoeker, organisatie of publicatie...",
+    "label": "Zoek organisatie of persoon",
+    "loading": "Laden",
+    "searchSuggestions": "Zoeksuggesties",
+    "noResults": "Geen resultaten gevonden",
+    "noResultsHint": "Probeer een kortere of algemenere zoekterm.",
+    "showFullName": "Volledige tekst tonen",
+    "hideFullName": "Volledige tekst verbergen"
   },
-  "leftPanel": {
-    "executiveSummary": "Samenvatting",
+  "breadcrumb": {
+    "home": "Home"
+  },
+  "entity": {
+    "description": "Verken onderzoeksverbindingen, publicaties en organisatorische relaties.",
+    "externalNoticeTitle": "Niet in de universiteitsdatabase.",
+    "externalNoticeBody": "Deze onderzoeker staat niet in de database van de Universiteit Utrecht. We hebben slechts beperkte openbare informatie, dus gegevens kunnen ontbreken of onvolledig zijn.",
+    "externalPromptsDisabled": "AI-antwoorden staan hier uit — er is te weinig informatie voor een betrouwbaar antwoord.",
+    "externalNoticeBodyOrg": "Deze organisatie staat niet in de database van de Universiteit Utrecht. We hebben slechts beperkte openbare informatie, dus gegevens kunnen ontbreken of onvolledig zijn."
+  },
+  "prompts": {
     "laymanSummary": "Narratief Profiel",
     "cv": "NWO stijl CV",
     "topOrganizations": "Top Samenwerkende Organisaties",
     "topOrganizationsOrganization": "Gerelateerde Organisaties",
-    "topCollaborators": "Top Samenwerkingspartners",
-    "topCollaboratorsOrganization": "Top Samenwerkende Personen",
+    "topCollaborators": "Top Externe Samenwerkingspartners",
+    "topCollaboratorsOrganization": "Top Externe Samenwerkende Personen",
     "recentPublications": "Recente Publicaties",
+    "recentPublicationsByTopic": "Recente Publicaties op Onderwerp",
+    "outputMatchingOnSubject": "Alle Output op Onderwerp",
+    "topResearchTopics": "Top 5 Onderzoeksonderwerpen",
+    "topExternalCollaborationsOnSubject": "Externe Samenwerkingen op Onderwerp",
+    "externalCollaborationPartners": "Suggereer Externe Partners",
+    "topicExperts": "Vind experts op onderwerp",
     "promptPlaceholder": "Schrijf je vraag of instructie voor de LLM…",
-    "askButton": "Vraag",
-    "stopButton": "Stop",
-    "askButtonGenerating": "Genereren...",
-    "noResults": "Geen resultaten gevonden",
-    "clearSelection": "Selectie wissen",
-    "searchSuggestions": "Zoeksuggesties",
-    "loading": "Laden",
-    "showFullName": "Volledige tekst tonen",
-    "hideFullName": "Volledige tekst verbergen"
+    "topicPlaceholder": "Onderwerp — bijv. machine learning, klimaat",
+    "categories": {
+      "profiles": "Profielen & Samenvattingen",
+      "profilesDescription": "Samenvattingen, narratieve profielen en CV's",
+      "collaborations": "Samenwerkingen",
+      "collaborationsDescription": "Samenwerkende personen, organisaties en partners",
+      "publications": "Publicaties",
+      "publicationsDescription": "Recente publicaties en output op onderwerp",
+      "general": "Algemeen",
+      "generalDescription": "Overige organisatiebrede opzoekingen"
+    },
+    "modal": {
+      "openCategory": "Open categorie {{name}}",
+      "close": "Sluiten",
+      "run": "Uitvoeren",
+      "topicLabel": "Onderwerp",
+      "topicRequiredBadge": "Onderwerp verplicht",
+      "topicOptionalBadge": "Onderwerp optioneel",
+      "topicRequiredHint": "Vul een onderwerp in om deze prompt te gebruiken.",
+      "topicPlaceholder": "Vul een onderwerp in: bijv. machine learning",
+      "emptyCategory": "Geen prompts beschikbaar in deze categorie."
+    },
+    "tooltips": {
+      "laymanSummary": "Genereer een toegankelijk narratief profiel in begrijpelijke taal voor een algemeen publiek, gericht op waar het werk over gaat en waarom het belangrijk is.",
+      "cv": "Genereer een professioneel academisch CV in NWO-stijl in Markdown, gegroepeerd op onderzoeksgebieden, geselecteerde publicaties, affiliaties en samenwerkingen.",
+      "topOrganizations": "Top samenwerkende organisaties voor deze persoon, gerangschikt op gedeelde publicaties.",
+      "topOrganizationsOrganization": "Toon organisaties die gerelateerd zijn aan deze organisatie via gedeelde leden of samenwerkingen.",
+      "topCollaborators": "Top externe samenwerkingspartners voor deze persoon, gerangschikt op gedeelde publicaties.",
+      "topCollaboratorsOrganization": "Top externe personen die samenwerken met leden van deze organisatie, gerangschikt op gedeelde publicaties.",
+      "recentPublications": "Toon maximaal 8 van de meest recente publicaties, nieuwste eerst. Per publicatie: titel, jaar, type, samenvatting, auteurs en DOI elk op een eigen regel; scheid publicaties met een lege regel. Als een onderwerp is ingevuld, geef prioriteit aan publicaties die daarbij aansluiten.",
+      "recentPublicationsByTopic": "Toon maximaal 8 recente publicaties die aansluiten bij het onderwerp in het veld hieronder, nieuwste eerst. Per publicatie: titel, jaar, type, samenvatting, auteurs en DOI elk op een eigen regel; scheid publicaties met een lege regel.",
+      "outputMatchingOnSubject": "Toon alle publicaties in het werk van deze entiteit die relevant zijn voor het onderwerp in het topic-veld.",
+      "topResearchTopics": "Bepaal de top 5 onderzoeksonderwerpen waar deze entiteit aan werkt, gebaseerd op titels en abstracts van publicaties.",
+      "topExternalCollaborationsOnSubject": "Top externe samenwerkingspartners voor het onderwerp in het topic-veld, gerangschikt op gedeelde publicaties.",
+      "externalCollaborationPartners": "Persoon: externe onderzoekers met vergelijkbaar onderwerp als jouw publicaties. Organisatie: externe personen die het meest met jullie leden publiceren.",
+      "topicExperts": "Vind leden binnen de organisatie die het beste met dit onderwerp overeenkomen.",
+      "requiresTopic": "Tip: deze prompt werkt het beste als je het onderwerp-veld hieronder invult.",
+      "docsReference": "Zie de knop \"{{link}}\" voor een volledige uitleg."
+    }
   },
-  "middlePanel": {
+  "buttons": {
+    "stopButton": "Stop",
+    "search": "Zoeken"
+  },
+  "outputbox": {
     "header": "AI Output",
-    "outputPlaceholder": "Selecteer een prompt in het linkerpaneel om een antwoord te genereren",
-    "summaryLoading": "Samenvatting genereren…"
+    "titleWithFocus": "{{label}} met focus op \"{{topic}}\"",
+    "outputPlaceholder": "Selecteer een prompt om een antwoord te genereren",
+    "summaryLoading": "Samenvatting genereren…",
+    "generating": "Antwoord genereren…",
+    "modelThinkingLive": "Het model denkt na… {{seconds}}s, al {{words}} woorden redenering",
+    "reasoningTitle": "Redenering van het model",
+    "deleteResponse": "Verwijderen",
+    "responseDeleted": "Antwoord verwijderd.",
+    "undoDelete": "Ongedaan maken",
+    "referencesHeading": "Bronnen",
+    "showAllSources": "Toon alle {{count}} bronnen",
+    "hideUnusedSources": "Ongebruikte bronnen verbergen",
+    "unusedSourceTag": "ongebruikt",
+    "unusedSourceTooltip": "Dit document stond in de context van de AI maar werd niet expliciet geciteerd in het antwoord.",
+    "openSourceTitle": "Bron openen",
+    "jumpToReference": "Spring naar bron [{{n}}]",
+    "unknownSourceTitle": "Document [{{n}}] (titel niet beschikbaar)",
+    "showAllUsedSources": "Toon alle gebruikte ({{count}})",
+    "collapseUsedSources": "Toon minder",
+    "showUnusedSources": "Toon ongebruikte ({{count}})"
   },
   "errors": {
     "networkError": "Kan de server niet bereiken. Controleer uw verbinding.",
     "serviceUnavailable": "De service is tijdelijk niet beschikbaar. Probeer het later opnieuw.",
     "aiServiceError": "De AI-service heeft een fout ondervonden. Probeer het opnieuw.",
     "serverError": "Er is een onverwachte serverfout opgetreden. Probeer het later opnieuw.",
+    "clientError": "Het verzoek kon niet worden voltooid.",
+    "notFound": "De gevraagde bron is niet gevonden",
+    "unauthorized": "Authenticatie vereist",
+    "forbidden": "U heeft geen rechten voor deze actie",
+    "conflict": "Deze actie conflicteert met de huidige staat",
+    "validationError": "Ongeldige invoer",
+    "tooManyRequests": "Te veel verzoeken. Wacht even en probeer opnieuw.",
     "generationFailed": "Tekstgeneratie mislukt. Probeer het opnieuw.",
-    "unknown": "Er is een onverwachte fout opgetreden."
+    "unknown": "Er is een onverwachte fout opgetreden.",
+    "copyFailed": "Kon niet naar het klembord kopiëren."
   },
   "rightPanel": {
-    "selectEntity": "Selecteer een persoon of organisatie in de linkerkolom om connecties te bekijken",
+    "selectEntity": "Selecteer een persoon of organisatie om connecties te bekijken",
     "loadingConnections": "Connecties laden...",
     "loadMore": "Meer laden",
     "loadingMore": "Laden...",
@@ -48,6 +141,7 @@
     "loadFailedFallback": "Connecties laden mislukt",
     "retry": "Opnieuw proberen",
     "title": "Connecties",
+    "connectionsOverview": "Overzicht connecties",
     "entityTypePerson": "Persoon",
     "entityTypeOrganization": "Organisatie",
     "publicationFilterOptions": "Filteropties",
@@ -58,22 +152,53 @@
     "sortTitleDesc": "Titel (Z–A)",
     "categoryLabel": "Categorie",
     "categoryAll": "Alle categorieën",
+    "yearLabel": "Jaar",
     "yearFrom": "Jaar vanaf",
     "yearTo": "Jaar tot",
-    "sortCollaborators": "Medewerkers sorteren",
+    "yearFromInline": "Van:",
+    "yearToInline": "Tot:",
+    "filterSourcesLoading": "Bronnen laden… filter wordt toegepast zodra ze er zijn.",
+    "sortCollaborators": "Personen sorteren",
     "sortMembers": "Leden sorteren",
     "sortOrganizations": "Organisaties sorteren",
     "nameAsc": "Naam (A–Z)",
     "nameDesc": "Naam (Z–A)",
+    "outputsDesc": "Meeste onderzoeksresultaten",
+    "partOfChain": "onderdeel van {{chain}}",
+    "orgTypes": {
+      "education": "Onderwijsinstelling",
+      "healthcare": "Zorginstelling",
+      "company": "Bedrijf",
+      "archive": "Archief / museum",
+      "nonprofit": "Non-profit",
+      "government": "Overheid",
+      "facility": "Onderzoeksfaciliteit",
+      "funder": "Onderzoeksfinancier",
+      "other": "Organisatie"
+    },
+    "parentOrgsGroup": "Moederorganisatie",
+    "subOrgsGroup": "Suborganisaties",
+    "partnerOrgsGroup": "Verbonden via gedeelde onderzoekers",
+    "sharedDesc": "Meeste gezamenlijke publicaties",
+    "recentCollabDesc": "Meest recente samenwerking",
+    "searchByName": "Zoek op naam…",
+    "searchByTitle": "Zoek op titel…",
     "noFilterMatches": "Geen resultaten voor dit filter.",
-    "emptyCollaborators": "Geen medewerkers gekoppeld.",
+    "emptyCollaborators": "Geen personen gekoppeld.",
+    "emptyExternalCollaborators": "Geen externe samenwerkingspartners gevonden.",
     "emptyPublications": "Geen publicaties gekoppeld.",
     "emptyOrganizations": "Geen organisaties gekoppeld.",
     "emptyMembers": "Geen leden gekoppeld.",
     "copyDoi": "DOI kopiëren",
     "openDoiNewTab": "DOI in nieuw tabblad openen",
     "doiCopied": "Gekopieerd",
-    "collaborators": "Medewerkers",
+    "collaborators": "Samenwerkingen",
+    "internalCollaborators": "Interne collega's",
+    "externalCollaborators": "Externe samenwerkingspartners",
+    "externalPersonTooltip": "Niet in de universiteitsdatabase — beperkte informatie",
+    "externalOrgTooltip": "Niet in de universiteitsdatabase — beperkte informatie",
+    "internalOrganizations": "UU-organisaties",
+    "externalOrganizations": "Externe organisaties",
     "publications": "Publicaties",
     "organizations": "Organisaties",
     "members": "Leden",
@@ -82,7 +207,49 @@
     "loadedCountExact": "{{count}} geladen",
     "showFullName": "Volledige tekst tonen",
     "hideFullName": "Volledige tekst verbergen",
-    "mentionedEntities": "Bronnen in tekst",
-    "emptyMentionedEntities": "Geen bronnen vermeld in de AI-output."
+    "currentAffiliation": "huidig"
+  },
+  "publication": {
+    "viewDetails": "Publicatiedetails bekijken: {{title}}",
+    "close": "Sluiten",
+    "loading": "Details laden…",
+    "error": "Details konden niet worden geladen.",
+    "authors": "Auteurs",
+    "abstract": "Abstract",
+    "doi": "DOI"
+  },
+  "personInfo": {
+    "department": "Afdeling",
+    "departments": "Afdelingen",
+    "organization": "Organisatie",
+    "uu_name": "Universiteit Utrecht",
+    "orcid": "ORCID",
+    "alsoKnownAs": "Ook bekend als",
+    "outputs": "Onderzoeksoutput",
+    "scopus": "Scopus",
+    "affiliationHistory": "Affiliaties",
+    "currentAffiliations": "Huidige affiliaties",
+    "pastAffiliations": "Eerdere affiliaties",
+    "showMore": "Meer details",
+    "showLess": "Minder details"
+  },
+  "demoBanner": {
+    "message": "Demomodus — draait op de nieuwe onderzoeksgraf-database. Gegevens kunnen onvolledig zijn; alleen voor onderzoek en evaluatie.",
+    "harvesting": "De database is offline voor een geplande herharvest. Resultaten kunnen onvolledig of niet beschikbaar zijn totdat de nieuwe data is geladen."
+  },
+  "modelSelector": {
+    "label": "AI Model",
+    "loading": "Laden…",
+    "badgeNew": "Nieuw",
+    "badgeOld": "Oud"
+  },
+  "thinkingToggle": {
+    "label": "Denken",
+    "hint": "Stream de redenering van het model in een uitklapbaar paneel (langzamer). Standaard uit.",
+    "unsupported": "Dit model ondersteunt geen denkstappen"
+  },
+  "debugToggle": {
+    "label": "Debug",
+    "hint": "Toon retrieval-details (tijden, bronnen, prompt) onder elk antwoord"
   }
 }

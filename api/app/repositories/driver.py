@@ -14,8 +14,12 @@ from app.config import settings
 
 log = logging.getLogger(__name__)
 
-FULLTEXT_INDEX_NAME = "ValueFulltextIndex"
-VECTOR_INDEX_NAME = "publicationEmbeddingIndex"
+# Index names match scripts/import_neo4j_staging.sh — startup only verifies/creates
+# them idempotently on a graph that the offline silver pipeline already indexed.
+PERSON_FULLTEXT_INDEX = "person_name"
+ORG_FULLTEXT_INDEX = "org_name"
+OUTPUT_FULLTEXT_INDEX = "output_text"
+VECTOR_INDEX_NAME = "output_embedding"
 
 
 # Index names are interpolated into DDL Cypher strings, so validate them against injection.
@@ -39,7 +43,9 @@ def validate_property_name(property_name: str) -> None:
         raise ValueError(f"Invalid property name: {property_name!r}")
 
 
-validate_index(FULLTEXT_INDEX_NAME)
+validate_index(PERSON_FULLTEXT_INDEX)
+validate_index(ORG_FULLTEXT_INDEX)
+validate_index(OUTPUT_FULLTEXT_INDEX)
 validate_index(VECTOR_INDEX_NAME)
 
 # Module-level singleton — initialised by startup(), torn down by shutdown().
@@ -92,14 +98,14 @@ def startup() -> None:
     try:
         connect_to_database()
     except Exception:
-        log.exception("Couldn't connect to Ricgraph database")
+        log.exception("Couldn't connect to Neo4j database")
         # Close in case the driver was created but verify_connectivity() failed,
         # which would leave an open connection pool.
         if _driver is not None:
             _driver.close()
         raise
 
-    log.info("Connected to Ricgraph database.")
+    log.info("Connected to Neo4j database.")
     ensure_property_indexes(_driver)
     ensure_fulltext_indexes(_driver)
     ensure_vector_index(_driver, settings.EMBED_DIMENSIONS)
@@ -122,19 +128,18 @@ def shutdown() -> None:
     if _driver is not None:
         _driver.close()
         _driver = None
-    log.info("Disconnected from Ricgraph database.")
+    log.info("Disconnected from Neo4j database.")
 
 
-# Property indexes cover the lookup patterns used in every query:
-# {value: ...} for entity lookups, {name: ...} for node-type filtering,
-# {category: ...} for organisation filtering.
+# Property indexes cover the remaining filter patterns (doi/year/type lookups,
+# orcid/ror joins); id lookups are backed by the unique constraints created at
+# import time by the silver pipeline.
 _PROPERTY_INDEXES = {
-    "RicgraphValueIndex": ("RicgraphNode", ("value",)),
-    "RicgraphNameIndex": ("RicgraphNode", ("name",)),
-    "RicgraphCategoryIndex": ("RicgraphNode", ("category",)),
-    "RicgraphYearIndex": ("RicgraphNode", ("year",)),
-    "RicgraphNameValueIndex": ("RicgraphNode", ("name", "value")),
-    "RicgraphCategoryValueIndex": ("RicgraphNode", ("category", "value")),
+    "person_orcid": ("Person", ("orcid",)),
+    "output_doi": ("ResearchOutput", ("doi",)),
+    "output_year": ("ResearchOutput", ("year",)),
+    "output_type": ("ResearchOutput", ("type",)),
+    "org_ror": ("Organization", ("ror",)),
 }
 
 
@@ -158,13 +163,26 @@ def ensure_property_indexes(driver: Driver) -> None:
 
 
 def ensure_fulltext_indexes(driver: Driver) -> None:
-    """Create the fulltext index used by autocomplete search."""
+    """Create the fulltext indexes used by autocomplete and hybrid retrieval."""
     with driver.session() as session:
         session.run(
-            f"CREATE FULLTEXT INDEX {FULLTEXT_INDEX_NAME} IF NOT EXISTS "
-            "FOR (n:RicgraphNode) ON EACH [n.value]"
+            f"CREATE FULLTEXT INDEX {PERSON_FULLTEXT_INDEX} IF NOT EXISTS "
+            "FOR (p:Person) ON EACH [p.name, p.oa_display_name, p.search_ascii]"
         )
-        log.info("Ensured fulltext index '%s' exists.", FULLTEXT_INDEX_NAME)
+        session.run(
+            f"CREATE FULLTEXT INDEX {ORG_FULLTEXT_INDEX} IF NOT EXISTS "
+            "FOR (o:Organization) ON EACH [o.name, o.search_ascii]"
+        )
+        session.run(
+            f"CREATE FULLTEXT INDEX {OUTPUT_FULLTEXT_INDEX} IF NOT EXISTS "
+            "FOR (o:ResearchOutput) ON EACH [o.title, o.abstract]"
+        )
+        log.info(
+            "Ensured fulltext indexes '%s', '%s', '%s' exist.",
+            PERSON_FULLTEXT_INDEX,
+            ORG_FULLTEXT_INDEX,
+            OUTPUT_FULLTEXT_INDEX,
+        )
         session.run("CALL db.awaitIndexes()")
         log.info("All indexes are online.")
 
@@ -195,7 +213,7 @@ def ensure_vector_index(driver: Driver, embed_dimensions: int) -> None:
             session.run(f"DROP INDEX {VECTOR_INDEX_NAME}")
         session.run(
             f"CREATE VECTOR INDEX {VECTOR_INDEX_NAME} "
-            f"FOR (n:RicgraphNode) ON (n.embedding) "
+            f"FOR (n:ResearchOutput) ON (n.embedding) "
             f"OPTIONS {{indexConfig: {{"
             f"  `vector.dimensions`: {embed_dimensions},"
             f"  `vector.similarity_function`: 'cosine'"

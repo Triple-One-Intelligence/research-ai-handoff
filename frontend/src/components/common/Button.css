@@ -1,0 +1,409 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: inherit;
+  font-weight: 500;
+  color: var(--text);
+  background-color: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s,
+    color 0.15s;
+  box-shadow: var(--shadow-button);
+  white-space: normal;
+  text-align: left;
+  text-decoration: none;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--border);
+  background-color: var(--hover);
+  box-shadow: var(--shadow);
+}
+
+/* Toolbar search fields — same hover chrome as .btn */
+.right-panel-toolbar-input[type="search"] {
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s,
+    color 0.15s;
+}
+
+.right-panel-toolbar-input[type="search"]:hover:not(:disabled):not(:read-only) {
+  border-color: var(--border);
+  background-color: var(--hover);
+}
+
+.btn:focus {
+  outline: none;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent-yellow);
+  outline-offset: 2px;
+}
+
+a.btn,
+a.btn:visited,
+a.btn:hover:not(:disabled) {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background-color: var(--bg);
+}
+
+/* Size variants */
+.btn--xs {
+  min-height: 1.25rem;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.btn--sm {
+  --icon-badge-size: 1.375rem;
+  --icon-badge-glyph: 0.8125rem;
+
+  height: 2.25rem;
+  padding: 0 0.8rem;
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+button.btn.btn--sm,
+summary.btn.btn--sm {
+  padding: 0 0.8rem;
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+.btn--md {
+  padding: 0.6rem 1rem;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+
+.btn--lg {
+  --icon-badge-size: 2.375rem;
+  --icon-badge-glyph: 1.125rem;
+
+  width: 100%;
+  padding: 1.15rem 1.3rem;
+  gap: 1rem;
+  font-size: 0.95rem;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-button);
+}
+
+.btn--lg:hover:not(:disabled) {
+  box-shadow: var(--shadow);
+}
+
+.btn--block {
+  display: flex;
+  width: 100%;
+}
+
+.btn--align-start {
+  justify-content: flex-start;
+}
+
+/* Square icon-only buttons */
+.btn--icon {
+  padding: 0;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  flex-shrink: 0;
+  border: none;
+  box-shadow: none;
+  background-color: transparent;
+}
+
+.btn--icon:hover:not(:disabled) {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.btn--icon.btn--xs {
+  min-height: 0;
+}
+
+.btn--round {
+  border-radius: 999px;
+}
+
+/* Stop generation — only destructive action with distinct styling */
+.btn--stop {
+  color: var(--error);
+  background-color: transparent;
+  border-color: var(--error);
+  box-shadow: none;
+}
+
+.btn--stop:hover:not(:disabled) {
+  background-color: var(--error);
+  color: var(--white);
+  border-color: var(--error);
+}
+
+/* Icon slot (leading icon in sm/lg buttons) */
+.btn__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+/* Large button text layout */
+.btn__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.btn__title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--navy);
+  line-height: 1.3;
+}
+
+.btn__description {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+.btn__arrow {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  transition: transform 0.15s;
+}
+
+.btn--lg:hover:not(:disabled) .btn__arrow {
+  transform: translateX(2px);
+}
+
+/* Toolbar pickers — same disclosure chrome as filter options */
+.select-disclosure {
+  display: block;
+  width: 100%;
+}
+
+.select-disclosure--inline {
+  width: auto;
+}
+
+.select-disclosure--popover {
+  position: relative;
+  width: auto;
+}
+
+.select-disclosure--popover:not(.select-disclosure--floating)[open] > summary.btn {
+  position: relative;
+  z-index: 1001;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.select-disclosure--floating[open] > summary.btn {
+  border-radius: var(--radius-sm);
+}
+
+.select-disclosure-summary {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.select-disclosure-summary__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-disclosure-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+
+.select-disclosure-body.select-disclosure-body--portaled {
+  border-top: none;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+.select-disclosure-body.select-disclosure-body--floating {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+.select-disclosure-option {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.select-disclosure-option:hover {
+  background-color: var(--hover);
+}
+
+.select-disclosure-option[aria-checked="true"] {
+  font-weight: 600;
+}
+
+.select-disclosure-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.select-disclosure-option__label {
+  flex: 1;
+  min-width: 0;
+}
+
+.select-disclosure-option--with-code {
+  gap: 0.5rem;
+}
+
+.select-disclosure-option__code {
+  flex-shrink: 0;
+  min-width: 1.5rem;
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+
+.select-disclosure-option--with-code .select-disclosure-option__label {
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.select-disclosure-option--with-code[aria-checked="true"] .select-disclosure-option__label {
+  color: var(--text);
+}
+
+details.select-disclosure > summary.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Expandable section headers (<summary>) */
+summary.btn {
+  list-style: none;
+}
+
+summary.btn::-webkit-details-marker {
+  display: none;
+}
+
+.btn--disclosure {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+
+details[open] > summary.btn {
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+details:not([open]) > summary.btn {
+  border-radius: var(--radius-sm);
+}
+
+.btn__chevron {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  transform: rotate(0deg);
+  transition: transform 0.15s ease;
+}
+
+details[open] > summary.btn .btn__chevron {
+  transform: rotate(90deg);
+}
+
+@media (max-width: 767px) {
+  .btn--xs {
+    padding: 0.1rem 0.3rem;
+    font-size: 0.7rem;
+  }
+
+  .btn--sm {
+    --icon-badge-size: 1.25rem;
+    --icon-badge-glyph: 0.75rem;
+
+    height: 2rem;
+    padding: 0 0.7rem;
+    font-size: 0.82rem;
+    gap: 0.35rem;
+  }
+
+  button.btn.btn--sm {
+    padding: 0 0.7rem;
+    font-size: 0.82rem;
+  }
+
+  .btn--stop {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.78rem;
+  }
+
+  .btn--lg {
+    --icon-badge-size: 2.125rem;
+    --icon-badge-glyph: 1rem;
+
+    padding: 1rem 1.1rem;
+    gap: 0.85rem;
+    font-size: 0.9rem;
+  }
+
+}

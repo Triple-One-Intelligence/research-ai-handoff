@@ -2,6 +2,14 @@
 // University within the Software Project course.
 // © Copyright Utrecht University (Department of Information and Computing Sciences)
 
+import axios from "axios";
+import type {
+  PrefetchSlots,
+  SectionKey,
+  SectionState,
+} from "../../types/types";
+import { parseFastApiDetail } from "../../toast";
+
 /** Utility helpers for right-panel publication year filter inputs. */
 
 /**
@@ -36,3 +44,38 @@ export function clampPublicationYearInput(raw: string, maxYear: number): string 
   if (parsed == null) return raw;
   return String(Math.min(Math.max(parsed, 0), maxYear));
 }
+
+export const createInitialPagination = (): Record<SectionKey, SectionState> => ({
+  people: { nextCursor: null, hasMore: false, loading: false },
+  publications: { nextCursor: null, hasMore: false, loading: false },
+  organizations: { nextCursor: null, hasMore: false, loading: false },
+});
+
+export const emptyPrefetchSlots = (): PrefetchSlots => ({
+  people: null,
+  publications: null,
+  organizations: null,
+});
+
+export const getEntityKey = (entity: { id: string; type: string }) =>
+  `${entity.type}:${entity.id}`;
+
+/**
+ * Derives a concise message for inline UI from Axios errors (prefers FastAPI `detail`).
+ */
+export const getErrorMessage = (error: unknown): string | null => {
+  if (axios.isAxiosError(error)) {
+    const detail = parseFastApiDetail(error.response?.data);
+    if (detail) {
+      return detail;
+    }
+    if (error.message) {
+      return error.message;
+    }
+    return null;
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return null;
+};

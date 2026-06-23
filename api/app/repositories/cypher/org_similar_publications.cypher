@@ -2,21 +2,23 @@
 // University within the Software Project course.
 // © Copyright Utrecht University (Department of Information and Computing Sciences)
 
-// Vector similarity search scoped to an organisation's publications (via members).
-// Collects all publication nodes linked through the org's person-roots once, then
-// filters vector index hits by membership (same pattern as person_similar_publications).
-MATCH (org:RicgraphNode {value: $entityId})
-OPTIONAL MATCH (org)-[:LINKS_TO]-(:RicgraphNode {name: 'person-root'})-[:LINKS_TO]-(allowedPub)
-WITH collect(DISTINCT allowedPub) AS rawPubs
-WITH [p IN rawPubs WHERE p IS NOT NULL] AS orgPublications
+// Vector similarity search scoped to an organisation's outputs (via members of the
+// org and its sub-units). Same membership-filter pattern as person_similar_publications.
+MATCH (org:Organization {id: $entityId})
+MATCH (org)<-[:PART_OF*0..]-(unit:Organization)<-[:AFFILIATED_WITH]-(member:Person)-[:AUTHORED]->(allowed:ResearchOutput)
+WHERE coalesce(allowed.is_research_output, true)
+WITH collect(DISTINCT allowed) AS orgPublications
 CALL db.index.vector.queryNodes($indexName, $searchK, $prompt_embedding)
 YIELD node AS pub, score
 WHERE pub IN orgPublications
-RETURN pub.value    AS doi,
-       pub.comment  AS title,
+WITH pub, score * CASE WHEN coalesce(pub.weak_embedding, false) THEN $weakPenalty ELSE 1.0 END AS score
+RETURN coalesce(pub.doi, pub.id) AS doi,
+       pub.title    AS title,
        pub.year     AS year,
-       pub.category AS category,
+       pub.type     AS category,
        pub.abstract AS abstract,
+       pub.venue    AS venue,
+       coalesce(pub.has_abstract, false) AS has_abstract,
        score
 ORDER BY score DESC
 LIMIT $limit

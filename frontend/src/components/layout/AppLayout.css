@@ -1,0 +1,22 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.app-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+/* Route pages fill the viewport so side panels can stretch edge-to-edge.
+ * The demo banner is excluded so it stays a thin bar instead of taking an
+ * equal flex share of the column height. */
+.app-layout > *:not(.demo-banner) {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}

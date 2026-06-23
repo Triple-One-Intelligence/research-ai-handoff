@@ -8,6 +8,7 @@ import type {
   EntitySuggestion,
   EntityRef,
   ConnectionsResponse,
+  ConnectionsCountsResponse,
   HighlightsResponse,
   CollaboratorsPageResponse,
   PublicationsPageResponse,
@@ -16,6 +17,8 @@ import type {
   NameSort,
   PublicationsSort,
   EntityType,
+  PersonInfo,
+  PublicationDetails,
 } from "./types/types";
 import { showErrorToast } from "./toast";
 
@@ -27,7 +30,8 @@ const api = axios.create({
   baseURL: API_BASE,
 });
 
-// Global error interceptor: shows a toast for every failed API call.
+// Global error interceptor: shows a toast for failed API calls unless the request set
+// `skipErrorToast: true` (used for /connections/* where the RightPanel shows inline errors).
 // The error is re-thrown so local handlers (e.g. RightPanel retry) still work.
 api.interceptors.response.use(
   (response) => response,
@@ -66,6 +70,8 @@ export const searchEntities = async (
     id: suggestion.id,
     type: suggestion.type,
     label: suggestion.name,
+    // Externals are findable but marked; `extra` renders as the second line.
+    extra: suggestion.is_internal === false ? "external" : undefined,
   }));
 };
 
@@ -115,18 +121,20 @@ export const fetchConnections = async (
 
   const response = await api.get<ConnectionsResponse>(
     `/connections/entity?${params.toString()}`,
+    { skipErrorToast: true },
   );
   return response.data;
 };
 
-export type NameSortPageOptions = { cursor?: string | null; sort?: NameSort };
+export type NameSortPageOptions = { cursor?: string | null; sort?: NameSort; nameFilter?: string; internal?: boolean };
 
-/** Only `/connections/publications` accepts publication year bounds. */
+/** Only `/connections/publications` accepts publication year bounds and title filter. */
 export type PublicationsPageOptions = {
   cursor?: string | null;
   sort?: PublicationsSort;
   publicationYearFrom?: number;
   publicationYearTo?: number;
+  titleFilter?: string;
 };
 
 /**
@@ -139,18 +147,20 @@ export const fetchCollaboratorsPage = async (
   limit: number,
   cursor?: string | null,
   sort?: NameSort,
+  nameFilter?: string,
+  internal?: boolean,
 ): Promise<CollaboratorsPageResponse> => {
   const response = await fetchConnectionsPage<CollaboratorsPageResponse>(
     "/connections/collaborators",
     entity,
     limit,
-    { cursor, sort },
+    { cursor, sort, nameFilter, internal },
   );
   return response.data;
 };
 
 /**
- * Loads one publications page, optionally constrained by publication year bounds.
+ * Loads one publications page, optionally constrained by publication year bounds and title filter.
  *
  * @throws AxiosError If the request fails.
  */
@@ -161,12 +171,13 @@ export const fetchPublicationsPage = async (
   sort?: PublicationsSort,
   publicationYearFrom?: number,
   publicationYearTo?: number,
+  titleFilter?: string,
 ): Promise<PublicationsPageResponse> => {
   const response = await fetchConnectionsPage<PublicationsPageResponse>(
     "/connections/publications",
     entity,
     limit,
-    { cursor, sort, publicationYearFrom, publicationYearTo },
+    { cursor, sort, publicationYearFrom, publicationYearTo, titleFilter },
   );
   return response.data;
 };
@@ -181,12 +192,14 @@ export const fetchOrganizationsPage = async (
   limit: number,
   cursor?: string | null,
   sort?: NameSort,
+  nameFilter?: string,
+  internal?: boolean,
 ): Promise<OrganizationsPageResponse> => {
   const response = await fetchConnectionsPage<OrganizationsPageResponse>(
     "/connections/organizations",
     entity,
     limit,
-    { cursor, sort },
+    { cursor, sort, nameFilter, internal },
   );
   return response.data;
 };
@@ -201,31 +214,57 @@ export const fetchMembersPage = async (
   limit: number,
   cursor?: string | null,
   sort?: NameSort,
+  nameFilter?: string,
 ): Promise<MembersPageResponse> => {
   const response = await fetchConnectionsPage<MembersPageResponse>(
     "/connections/members",
     entity,
     limit,
-    { cursor, sort },
+    { cursor, sort, nameFilter },
   );
   return response.data;
 };
 
 /**
- * Adds optional publication-year filters for publications pagination endpoints.
- * These parameters are intentionally not sent for other `/connections/*` endpoints.
+ * Fetches capped section counts so the right-panel badges can show real numbers
+ * (e.g. "47" or "500+") instead of the placeholder "10+". Refire on filter change
+ * — the publications count is filter-aware on the backend.
+ *
+ * @throws AxiosError If the request fails.
  */
-function appendPublicationsYearParams(
-  params: URLSearchParams,
-  options: PublicationsPageOptions | undefined,
-): void {
-  if (options?.publicationYearFrom != null) {
-    params.append("publication_year_from", String(options.publicationYearFrom));
+export const fetchConnectionsCounts = async (
+  entity: EntityRef,
+  publicationYearFrom?: number,
+  publicationYearTo?: number,
+  filters?: {
+    peopleNameFilter?: string;
+    publicationsTitleFilter?: string;
+    organizationsNameFilter?: string;
+  },
+): Promise<ConnectionsCountsResponse> => {
+  const params = new URLSearchParams();
+  params.append("entity_id", entity.id);
+  params.append("entity_type", entity.type);
+  if (publicationYearFrom != null) {
+    params.append("publication_year_from", String(publicationYearFrom));
   }
-  if (options?.publicationYearTo != null) {
-    params.append("publication_year_to", String(options.publicationYearTo));
+  if (publicationYearTo != null) {
+    params.append("publication_year_to", String(publicationYearTo));
   }
-}
+  if (filters?.peopleNameFilter) {
+    params.append("people_name_filter", filters.peopleNameFilter);
+  }
+  if (filters?.publicationsTitleFilter) {
+    params.append("publications_title_filter", filters.publicationsTitleFilter);
+  }
+  if (filters?.organizationsNameFilter) {
+    params.append("organizations_name_filter", filters.organizationsNameFilter);
+  }
+  const response = await api.get<ConnectionsCountsResponse>(
+    `/connections/counts?${params.toString()}`,
+  );
+  return response.data;
+};
 
 /**
  * Shared paginator request builder for `/connections/*` endpoints.
@@ -245,19 +284,31 @@ const fetchConnectionsPage = <T>(
   if (options?.cursor != null) params.append("cursor", options.cursor);
   if (options?.sort != null) params.append("sort", options.sort);
   if (endpoint === "/connections/publications") {
-    appendPublicationsYearParams(
-      params,
-      options as PublicationsPageOptions | undefined,
-    );
+    const pubOptions = options as PublicationsPageOptions | undefined;
+    if (pubOptions?.publicationYearFrom != null)
+      params.append("publication_year_from", String(pubOptions.publicationYearFrom));
+    if (pubOptions?.publicationYearTo != null)
+      params.append("publication_year_to", String(pubOptions.publicationYearTo));
+    if (pubOptions?.titleFilter)
+      params.append("title_filter", pubOptions.titleFilter);
+  } else {
+    const nameOptions = options as NameSortPageOptions | undefined;
+    if (nameOptions?.nameFilter)
+      params.append("name_filter", nameOptions.nameFilter);
+    if (nameOptions?.internal != null)
+      params.append("internal", String(nameOptions.internal));
   }
-  return api.get<T>(`${endpoint}?${params.toString()}`);
+  return api.get<T>(`${endpoint}?${params.toString()}`, { skipErrorToast: true });
 };
 
 export const fetchHighlights = async (entity: EntityRef): Promise<HighlightsResponse> => {
   const params = new URLSearchParams();
   params.append("entity_id", entity.id);
   params.append("entity_type", entity.type);
-  const response = await api.get<HighlightsResponse>(`/connections/highlights?${params.toString()}`);
+  const response = await api.get<HighlightsResponse>(
+    `/connections/highlights?${params.toString()}`,
+    { skipErrorToast: true },
+  );
   return response.data;
 };
 
@@ -266,12 +317,94 @@ export const fetchHighlights = async (entity: EntityRef): Promise<HighlightsResp
  *
  * @throws AxiosError If the entity lookup fails (e.g. not found or backend unavailable).
  */
-export async function getEntity(type: string, id: string): Promise<EntityRef> {
+export async function getEntity(
+  type: string,
+  id: string,
+  config?: { skipErrorToast?: boolean },
+): Promise<EntityRef> {
   const params = new URLSearchParams();
   params.append("entity_type", type);
   params.append("entity_id", id);
-  const response = await api.get<string>(`/entity?${params.toString()}`);
+  const response = await api.get<string>(`/entity?${params.toString()}`, config);
   return { id: id, type: type as EntityType, label: response.data };
 }
+
+/**
+ * Fetches small profile info (department, faculty, ORCID, …) for a person entity.
+ *
+ * @throws AxiosError If the lookup fails. The toast interceptor surfaces the error;
+ *   callers should swallow rejections when the card is non-essential UI.
+ */
+// Module-level cache: stores the in-flight or resolved promise per DOI so subsequent
+// calls for the same DOI return the cached result without a second network request.
+// On error the entry is removed so the next call retries.
+const _publicationDetailsCache = new Map<string, Promise<PublicationDetails>>();
+
+/**
+ * Fetches full publication details (title, year, category, abstract, authors) for a DOI.
+ * Results are cached in memory for the session lifetime.
+ *
+ * @throws AxiosError If the backend returns a non-2xx response (after cache miss).
+ */
+export const fetchPublicationDetails = (doi: string): Promise<PublicationDetails> => {
+  const cached = _publicationDetailsCache.get(doi);
+  if (cached) return cached;
+  const promise = api
+    .get<PublicationDetails>(`/connections/publication?doi=${encodeURIComponent(doi)}`)
+    .then((r) => r.data)
+    .catch((err) => {
+      _publicationDetailsCache.delete(doi);
+      return Promise.reject(err);
+    });
+  _publicationDetailsCache.set(doi, promise);
+  return promise;
+};
+
+export type OrgInfo = { name: string | null; is_uu: boolean };
+
+/** Minimal organisation info (name + UU flag) for the external-org notice. */
+export const fetchOrgInfo = async (entity: EntityRef): Promise<OrgInfo> => {
+  const params = new URLSearchParams();
+  params.append("entity_id", entity.id);
+  const response = await api.get<OrgInfo>(`/entity/orginfo?${params.toString()}`);
+  return response.data;
+};
+
+export const fetchPersonInfo = async (entity: EntityRef): Promise<PersonInfo> => {
+  const params = new URLSearchParams();
+  params.append("entity_id", entity.id);
+  params.append("entity_type", entity.type);
+  const response = await api.get<PersonInfo>(`/entity/info?${params.toString()}`);
+  return response.data;
+};
+
+export type ModelOption = {
+  id: string;
+  label: string;
+  supports_thinking?: boolean;
+  /** Lineage badge for the picker: the current product model vs. the previous one. */
+  generation?: 'new' | 'old' | null;
+};
+
+export const fetchModels = async (): Promise<ModelOption[]> => {
+  const response = await api.get<ModelOption[]>('/models');
+  return response.data;
+};
+
+export type AppConfig = {
+  /** Demo deployments expose tester controls (model picker, thinking/debug switches). */
+  demo_mode: boolean;
+  /** True while a re-harvest is rebuilding the graph; switches the banner message. */
+  harvesting?: boolean;
+  /** Allow-list of prompt (use-case) types to show in the tray; null/absent = show all. */
+  enabled_prompts?: string[] | null;
+  /** Whether the prompt popup shows the free-text topic keyword field. Absent = show it. */
+  topic_keyword_enabled?: boolean;
+};
+
+export const fetchAppConfig = async (): Promise<AppConfig> => {
+  const response = await api.get<AppConfig>('/config', { skipErrorToast: true } as object);
+  return response.data;
+};
 
 export default api;

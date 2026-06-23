@@ -2,6 +2,8 @@
 // University within the Software Project course.
 // © Copyright Utrecht University (Department of Information and Computing Sciences)
 
-MATCH (pub:RicgraphNode {name: 'DOI'})
-WHERE pub.value IN $dois AND pub.abstract IS NOT NULL
-RETURN pub.value AS doi, pub.abstract AS abstract
+// $dois may contain normalized DOIs or internal output ids (pure:<uuid>/oa:<hash>)
+// for the ~156k legitimate no-DOI outputs, so match on either key.
+MATCH (pub:ResearchOutput)
+WHERE (pub.doi IN $dois OR pub.id IN $dois) AND pub.abstract IS NOT NULL
+RETURN coalesce(pub.doi, pub.id) AS doi, pub.abstract AS abstract

@@ -6,16 +6,45 @@
 .entity-page {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  flex: 1 1 0;
+  min-height: 0;
   overflow: hidden;
 }
 
 /* Content area below header */
 .entity-content {
-  flex: 1;
+  flex: 1 1 0;
   display: flex;
+  align-items: stretch;
   overflow: hidden;
   min-height: 0;
+}
+
+/* Main column (breadcrumb + content), shares width with panel toggle */
+.entity-main-column {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.entity-main-column > .copyright-footer {
+  flex-shrink: 0;
+}
+
+.entity-main-column > .entity-breadcrumb-bar {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  padding-left: 2rem;
+  padding-right: 2rem;
+}
+
+.entity-main-column > .entity-breadcrumb-bar .breadcrumb-trail {
+  width: 100%;
+  max-width: 56rem;
 }
 
 /* Main content — shifts based on panel state */
@@ -33,17 +62,135 @@
 
 /* When no history yet, keep the tray centered vertically */
 .entity-main--centered {
-  justify-content: center;
-  padding-top: 2rem;
+  justify-content: flex-start;
+  padding-top: 1.5rem;
+  overflow-y: auto;
 }
 
 /* Constrain content width for readability */
 .entity-main > * {
   width: 100%;
-  max-width: 720px;
+  max-width: 56rem;
 }
 
 /* The small PromptTray sits below the scrollable history and must not shrink */
 .entity-main > .prompt-tray--small {
   flex-shrink: 0;
+}
+
+/* Entity hero section */
+.entity-hero {
+  margin-bottom: 1.5rem;
+}
+
+.entity-hero-type {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 0.25rem;
+}
+
+.entity-hero-name {
+  margin: 0 0 0.35rem 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.entity-hero-description {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* Right panel - connections. tokens in RightPanel.css */
+.right-panel {
+  box-sizing: border-box;
+  background: var(--right-panel-bg, var(--white));
+  border-left: 1px solid var(--right-panel-border, var(--border));
+  width: 100%;
+  min-height: min-content;
+}
+
+/* Placeholder styling for panels */
+.placeholder-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 12rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+@media (max-width: 767px) {
+  .entity-main-column > .entity-breadcrumb-bar {
+    padding-left: 0.85rem;
+    padding-right: 0.85rem;
+  }
+
+  .entity-main {
+    padding: 0.85rem 0.85rem 4rem 0.85rem;
+  }
+
+  .entity-main--centered {
+    padding-top: 1rem;
+  }
+
+  .entity-hero-name {
+    font-size: 1.35rem;
+  }
+
+}
+
+
+.entity-delete-toast-wrapper {
+  padding: 0.6rem 0.85rem;
+  width: min(90vw, 420px);
+  min-width: 0;
+}
+
+.entity-delete-toast {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.65rem;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.entity-delete-toast__message {
+  white-space: nowrap;
+}
+
+.entity-delete-toast__undo {
+  margin-left: auto;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+
+/* Notice shown on external (non-Pure) researcher pages: data is OpenAlex-only
+   and incomplete, AI prompts are disabled. */
+.external-entity-notice {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #fcd34d;
+  border-radius: var(--radius-sm, 6px);
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.prompt-tray-disabled-note {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary, #64748b);
+  font-style: italic;
 }

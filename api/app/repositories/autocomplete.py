@@ -25,6 +25,8 @@ class RankingWeights(TypedDict):
     brevity_short_weight: float
     brevity_medium_weight: float
     ft_score_multiplier: float
+    popularity_weight: float
+    internal_weight: float
 
 
 class AutocompleteRepository:
@@ -34,7 +36,6 @@ class AutocompleteRepository:
     def search(
         self,
         *,
-        index_name: str,
         lucene_query: str,
         keywords: list[str],
         first_keyword: str,
@@ -58,13 +59,14 @@ class AutocompleteRepository:
             with self._driver.session() as session:
                 return session.run(
                     _AUTOCOMPLETE_CYPHER,
-                    indexName=index_name,
                     luceneQuery=lucene_query,
                     keywords=keywords,
                     firstKeyword=first_keyword,
                     cleanQuery=clean_query,
                     limit=limit,
                     fulltextCandidateLimit=fulltext_candidate_limit,
+                    # The person_name/org_name fulltext index names are baked into the
+                    # query — they are fixed schema artifacts, not runtime configuration.
                     fullQueryExactWeight=ranking_weights["full_query_exact_weight"],
                     fullQueryPrefixWeight=ranking_weights["full_query_prefix_weight"],
                     fullQueryContainsWeight=ranking_weights["full_query_contains_weight"],
@@ -76,6 +78,8 @@ class AutocompleteRepository:
                     brevityShortWeight=ranking_weights["brevity_short_weight"],
                     brevityMediumWeight=ranking_weights["brevity_medium_weight"],
                     ftScoreMultiplier=ranking_weights["ft_score_multiplier"],
+                    popularityWeight=ranking_weights["popularity_weight"],
+                    internalWeight=ranking_weights["internal_weight"],
                 ).data()
         except ServiceUnavailable:
             raise  # propagate as-is so callers can distinguish connectivity loss from query failure

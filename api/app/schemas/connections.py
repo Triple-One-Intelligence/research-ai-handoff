@@ -10,7 +10,11 @@ from app.schemas.entities import Member, Organization, Person, Publication
 
 EntityType = Literal["person", "organization"]
 
-NameSort = Literal["name_asc", "name_desc"]
+# outputs_desc sorts people by research-output count (busiest first); it only applies
+# to people lists — organization lists fall back to name order for unknown values.
+# shared_desc / recent_desc rank by the CO_AUTHORED edge (shared publications, most
+# recent co-authorship year) and are only meaningful for collaborator listings.
+NameSort = Literal["name_asc", "name_desc", "outputs_desc", "shared_desc", "recent_desc"]
 PublicationsSort = Literal["year_desc", "year_asc", "title_asc", "title_desc"]
 
 DEFAULT_PEOPLE_SORT: NameSort = "name_asc"
@@ -96,3 +100,23 @@ class OrganizationsResponse(PageResponse):
 
 class MembersResponse(PageResponse):
     members: list[Member]
+
+
+class SectionCount(BaseModel):
+    """Capped count for a single right-panel section.
+
+    `capped=True` means the real count is at least `count + 1` — the cypher
+    short-circuits at COUNT_CAP so we never enumerate huge member lists. The
+    frontend renders this as e.g. "500+" instead of an exact number.
+    """
+    count: int
+    capped: bool
+
+
+class ConnectionsCountsResponse(BaseModel):
+    entity_id: str
+    entity_type: EntityType
+    collaborators: SectionCount
+    publications: SectionCount
+    organizations: SectionCount
+    members: SectionCount

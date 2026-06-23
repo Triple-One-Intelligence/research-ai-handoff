@@ -75,12 +75,12 @@ export function useBreadcrumb(): EntityRef[] {
 const initialState = (window.history.state as Record<string, unknown> | null)
   ?.__breadcrumb;
 if (Array.isArray(initialState)) {
-  trail = initialState;
+  trail = initialState.filter(Boolean);
 }
 
 // Restore trail on browser back / forward navigation.
 window.addEventListener("popstate", (e: PopStateEvent) => {
   const saved = (e.state as Record<string, unknown> | null)?.__breadcrumb;
-  trail = Array.isArray(saved) ? saved : [];
+  trail = Array.isArray(saved) ? saved.filter(Boolean) : [];
   emit();
 });

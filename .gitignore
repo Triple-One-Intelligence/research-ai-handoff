@@ -6,6 +6,7 @@
 .caddy/
 kube/research-ai-dev.env
 kube/research-ai-prod.env
+kube/research-ai-ai.container
 
 # --- Logs ---
 harvest.log
@@ -17,3 +18,8 @@ __pycache__/
 api/.venv/
 .coverage
 .vscode/settings.json
+
+# --- Throwaway perf probes ---
+# Scratch scripts used to profile live Neo4j during perf work. Kept local so
+# contributors can poke at live data without committing experiments.
+api/scripts/_probe_*.py

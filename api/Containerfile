@@ -9,6 +9,7 @@ WORKDIR /work
 COPY api/requirements.txt /work/requirements.txt
 RUN pip install --no-cache-dir -r /work/requirements.txt
 
+
 COPY api/ /work/
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

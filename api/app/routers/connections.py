@@ -9,12 +9,14 @@ from typing import Annotated, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.dependencies import PublicationsRepoDep
 from app.exceptions import InvalidCursorError, InvalidEntityTypeError, InvalidSortError
 from app.schemas.connections import (
     PUBLICATION_YEAR_QUERY_MAX,
     PUBLICATION_YEAR_QUERY_MIN,
     CollaboratorsResponse,
     Connections,
+    ConnectionsCountsResponse,
     HighlightsResponse,
     MembersResponse,
     NameSort,
@@ -22,6 +24,7 @@ from app.schemas.connections import (
     PublicationsResponse,
     PublicationsSort,
 )
+from app.schemas.entities import PublicationDetails
 from app.services.connections import ConnectionsService
 from app.utils.pagination import extract_organization_cursor, extract_people_cursor, trim_page
 
@@ -78,7 +81,7 @@ def _validate_year_bounds(year_from: int | None, year_to: int | None) -> None:
 # in a single request, used on initial page load. Subsequent pagination uses the individual
 # collection endpoints below.
 @router.get("/entity", response_model=Connections)
-def get_entity_connections(
+async def get_entity_connections(
     service: ConnectionsServiceDep,
     entity_id: str = Query(...),
     entity_type: EntityTypeQuery = Query(...),
@@ -103,7 +106,7 @@ def get_entity_connections(
         # Request one extra item per collection. trim_page then cuts the list back to the
         # requested size, and extract_*_cursor uses the presence of the extra item as the
         # signal that another page exists — avoiding a separate COUNT query.
-        result = service.get_connections(
+        result = await service.get_connections(
             entity_id=entity_id,
             entity_type=entity_type.value,
             max_publications=max_publications + 1,
@@ -135,6 +138,61 @@ def get_entity_connections(
     )
 
 
+@router.get("/counts", response_model=ConnectionsCountsResponse)
+async def get_counts(
+    service: ConnectionsServiceDep,
+    entity_id: str = Query(...),
+    entity_type: EntityTypeQuery = Query(...),
+    publication_year_from: int | None = Query(None, ge=PUBLICATION_YEAR_QUERY_MIN, le=PUBLICATION_YEAR_QUERY_MAX),
+    publication_year_to: int | None = Query(None, ge=PUBLICATION_YEAR_QUERY_MIN, le=PUBLICATION_YEAR_QUERY_MAX),
+    people_name_filter: str | None = Query(None, max_length=200),
+    publications_title_filter: str | None = Query(None, max_length=200),
+    organizations_name_filter: str | None = Query(None, max_length=200),
+):
+    """Return capped section sizes for the right-panel CollapsibleCard badges.
+
+    Each section's count is capped via cypher LIMIT $countCap so even huge
+    organizations (Utrecht has ~50k members) short-circuit at the cap rather
+    than enumerating fully.
+
+    Raises:
+        HTTPException: 400 for invalid year-range bounds, 500 for backend failures.
+    """
+    _validate_year_bounds(publication_year_from, publication_year_to)
+    with _handle(entity_id):
+        counts = await service.get_counts(
+            entity_id=entity_id,
+            entity_type=entity_type.value,
+            publication_year_from=publication_year_from,
+            publication_year_to=publication_year_to,
+            people_name_filter=people_name_filter or None,
+            publications_title_filter=publications_title_filter or None,
+            organizations_name_filter=organizations_name_filter or None,
+        )
+    return ConnectionsCountsResponse(
+        entity_id=entity_id,
+        entity_type=entity_type,
+        **counts,
+    )
+
+
+@router.get("/publication", response_model=PublicationDetails)
+def get_publication_details(
+    publications_repo: PublicationsRepoDep,
+    doi: str = Query(..., min_length=1, max_length=500),
+):
+    """Return full details for a single publication: title, year, category, abstract, and authors.
+
+    Raises:
+        HTTPException: 404 if no DOI node is found, 500 on backend failures.
+    """
+    with _handle(doi):
+        result = publications_repo.find_details_by_doi(doi)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Publication not found.")
+    return PublicationDetails(**result)
+
+
 @router.get("/highlights", response_model=HighlightsResponse)
 def get_highlights(
     service: ConnectionsServiceDep,
@@ -153,6 +211,11 @@ def get_collaborators(
     limit: int = Query(50, ge=1, le=200),
     cursor: str | None = Query(None),
     sort: NameSortQuery = Query(NameSortQuery.name_asc),
+    name_filter: str | None = Query(None, max_length=200),
+    # True = internal (UU) only, False = external only, omitted = both. Lets the
+    # split right-panel groups page independently instead of slicing one
+    # name-sorted page.
+    internal: bool | None = Query(None),
 ):
     """Return a paginated collaborators list with a next-page cursor when available.
 
@@ -165,7 +228,9 @@ def get_collaborators(
             entity_type=entity_type.value,
             max_collaborators=limit + 1,
             cursor=cursor,
+            internal=internal,
             sort=sort.value,
+            name_filter=name_filter or None,
         )
     return CollaboratorsResponse(
         entity_id=entity_id,
@@ -185,8 +250,9 @@ def get_publications(
     sort: PublicationsSortQuery = Query(PublicationsSortQuery.year_desc),
     publication_year_from: int | None = Query(None, ge=PUBLICATION_YEAR_QUERY_MIN, le=PUBLICATION_YEAR_QUERY_MAX),
     publication_year_to: int | None = Query(None, ge=PUBLICATION_YEAR_QUERY_MIN, le=PUBLICATION_YEAR_QUERY_MAX),
+    title_filter: str | None = Query(None, max_length=200),
 ):
-    """Return paginated publications with optional year filtering.
+    """Return paginated publications with optional year and title filtering.
 
     Raises:
         HTTPException: 400 for invalid bounds/cursor/sort/entity values, 500 on backend failures.
@@ -201,6 +267,7 @@ def get_publications(
             sort=sort.value,
             publication_year_from=publication_year_from,
             publication_year_to=publication_year_to,
+            title_filter=title_filter or None,
         )
     return PublicationsResponse(
         entity_id=entity_id,
@@ -218,6 +285,8 @@ def get_organizations(
     limit: int = Query(50, ge=1, le=200),
     cursor: str | None = Query(None),
     sort: NameSortQuery = Query(NameSortQuery.name_asc),
+    name_filter: str | None = Query(None, max_length=200),
+    internal: bool | None = Query(None),
 ):
     """Return paginated organization affiliations/relations and a continuation cursor.
 
@@ -230,7 +299,9 @@ def get_organizations(
             entity_type=entity_type.value,
             max_organizations=limit + 1,
             cursor=cursor,
+            internal=internal,
             sort=sort.value,
+            name_filter=name_filter or None,
         )
     return OrganizationsResponse(
         entity_id=entity_id,
@@ -248,6 +319,7 @@ def get_members(
     limit: int = Query(50, ge=1, le=200),
     cursor: str | None = Query(None),
     sort: NameSortQuery = Query(NameSortQuery.name_asc),
+    name_filter: str | None = Query(None, max_length=200),
 ):
     """Return paginated organization members and continuation cursor metadata.
 
@@ -261,6 +333,7 @@ def get_members(
             max_members=limit + 1,
             cursor=cursor,
             sort=sort.value,
+            name_filter=name_filter or None,
         )
     return MembersResponse(
         entity_id=entity_id,

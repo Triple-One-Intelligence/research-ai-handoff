@@ -3,13 +3,14 @@
 # © Copyright Utrecht University (Department of Information and Computing Sciences)
 
 from contextlib import contextmanager
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app.exceptions import ConnectionsError, InvalidCursorError, InvalidEntityTypeError, InvalidSortError
+from app.exceptions import ConnectionsError, InvalidCursorError, InvalidEntityTypeError, InvalidSortError, PublicationsError
+from app.repositories.publications import PublicationsRepository
 from app.schemas.entities import Member, Organization, Person, Publication
 from app.services.connections import ConnectionsService
 from app.utils.pagination import decode_cursor, encode_cursor
@@ -34,9 +35,27 @@ def client(app):
 
 
 # Override ConnectionsService DI with a mock, then restore.
+#
+# get_connections is async on the real service (parallel sub-fetches via asyncio.to_thread),
+# so the mock must be an AsyncMock or the router's `await` blows up with "dict can't be awaited".
+# Other methods stay sync MagicMock.
+@contextmanager
+def _mock_publications_repo(app, **method_returns):
+    mock = MagicMock()
+    for method, val in method_returns.items():
+        getattr(mock, method).return_value = val
+    app.dependency_overrides[PublicationsRepository] = lambda: mock
+    try:
+        yield mock
+    finally:
+        app.dependency_overrides.pop(PublicationsRepository, None)
+
+
 @contextmanager
 def _mock_service(app, **method_returns):
     mock = MagicMock()
+    mock.get_connections = AsyncMock()
+    mock.get_counts = AsyncMock()
     for method, val in method_returns.items():
         getattr(mock, method).return_value = val
     app.dependency_overrides[ConnectionsService] = lambda: mock
@@ -44,6 +63,94 @@ def _mock_service(app, **method_returns):
         yield mock
     finally:
         app.dependency_overrides.pop(ConnectionsService, None)
+
+
+class TestCountsEndpoint:
+    def test_returns_section_counts(self, client, app):
+        with _mock_service(app) as mock:
+            mock.get_counts.return_value = {
+                "collaborators": {"count": 47, "capped": False},
+                "publications": {"count": 500, "capped": True},
+                "organizations": {"count": 3, "capped": False},
+                "members": {"count": 0, "capped": False},
+            }
+            resp = client.get(
+                "/connections/counts",
+                params={"entity_id": "p1", "entity_type": "person"},
+            )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["collaborators"] == {"count": 47, "capped": False}
+        assert body["publications"] == {"count": 500, "capped": True}
+        assert body["organizations"] == {"count": 3, "capped": False}
+        assert body["members"] == {"count": 0, "capped": False}
+
+    def test_forwards_year_filter_to_service(self, client, app):
+        with _mock_service(app) as mock:
+            mock.get_counts.return_value = {
+                "collaborators": {"count": 0, "capped": False},
+                "publications": {"count": 12, "capped": False},
+                "organizations": {"count": 0, "capped": False},
+                "members": {"count": 0, "capped": False},
+            }
+            client.get(
+                "/connections/counts",
+                params={
+                    "entity_id": "p1",
+                    "entity_type": "person",
+                    "publication_year_from": 2020,
+                    "publication_year_to": 2024,
+                },
+            )
+        mock.get_counts.assert_awaited_once_with(
+            entity_id="p1",
+            entity_type="person",
+            publication_year_from=2020,
+            publication_year_to=2024,
+            people_name_filter=None,
+            publications_title_filter=None,
+            organizations_name_filter=None,
+        )
+
+    def test_forwards_count_filters_to_service(self, client, app):
+        with _mock_service(app) as mock:
+            mock.get_counts.return_value = {
+                "collaborators": {"count": 2, "capped": False},
+                "publications": {"count": 1, "capped": False},
+                "organizations": {"count": 3, "capped": False},
+                "members": {"count": 0, "capped": False},
+            }
+            client.get(
+                "/connections/counts",
+                params={
+                    "entity_id": "p1",
+                    "entity_type": "person",
+                    "people_name_filter": "ada",
+                    "publications_title_filter": "graph",
+                    "organizations_name_filter": "uu",
+                },
+            )
+        mock.get_counts.assert_awaited_once_with(
+            entity_id="p1",
+            entity_type="person",
+            publication_year_from=None,
+            publication_year_to=None,
+            people_name_filter="ada",
+            publications_title_filter="graph",
+            organizations_name_filter="uu",
+        )
+
+    def test_invalid_year_bounds_returns_400(self, client):
+        resp = client.get(
+            "/connections/counts",
+            params={
+                "entity_id": "p1",
+                "entity_type": "person",
+                "publication_year_from": 2025,
+                "publication_year_to": 2020,
+            },
+        )
+        assert resp.status_code == 400
 
 
 class TestConnectionsEndpoint:
@@ -399,7 +506,11 @@ class TestConnectionsEndpoint:
         data = resp.json()
         assert data["entity_id"] == "person-1"
         assert data["entity_type"] == "person"
-        assert data["collaborators"] == [{"author_id": "p2", "name": "Example Coauthor"}]
+        assert data["collaborators"] == [{
+            "author_id": "p2", "name": "Example Coauthor",
+            "is_internal": None, "external_organization": None,
+            "shared_outputs": None, "last_collaboration_year": None,
+        }]
         assert data["cursor"] == encode_cursor({"name": "coauthor,example", "author_id": "p2"})
         call_kwargs = mock.get_collaborators.call_args.kwargs
         assert call_kwargs["max_collaborators"] == 2
@@ -582,7 +693,11 @@ class TestConnectionsEndpoint:
         data = resp.json()
         assert data["entity_id"] == "person-1"
         assert data["entity_type"] == "person"
-        assert data["organizations"] == [{"organization_id": "org-2", "name": "Example Org"}]
+        assert data["organizations"] == [{
+            "organization_id": "org-2", "name": "Example Org", "is_internal": False,
+            "parents": None, "org_type": None, "country": None, "is_current": None,
+            "relation": None,
+        }]
         assert data["cursor"] == encode_cursor({"name": "example org", "organization_id": "org-2"})
         call_kwargs = mock.get_organizations.call_args.kwargs
         assert call_kwargs["max_organizations"] == 2
@@ -685,3 +800,92 @@ class TestConnectionsEndpoint:
             )
 
         assert resp.status_code == expected_status
+
+
+class TestPublicationDetailsEndpoint:
+    def test_returns_200_with_full_data(self, client, app):
+        with _mock_publications_repo(
+            app,
+            find_details_by_doi={
+                "doi": "10.1234/test",
+                "title": "A Great Paper",
+                "year": 2023,
+                "category": "article",
+                "abstract": "This paper is about graphs.",
+                "authors": ["Smith, J", "Doe, A"],
+            },
+        ):
+            resp = client.get("/connections/publication", params={"doi": "10.1234/test"})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["doi"] == "10.1234/test"
+        assert data["title"] == "A Great Paper"
+        assert data["year"] == 2023
+        assert data["abstract"] == "This paper is about graphs."
+        assert data["authors"] == ["Smith, J", "Doe, A"]
+
+    def test_returns_404_when_doi_not_found(self, client, app):
+        with _mock_publications_repo(app, find_details_by_doi=None):
+            resp = client.get("/connections/publication", params={"doi": "10.9999/missing"})
+        assert resp.status_code == 404
+        assert resp.json()["detail"] == "Publication not found."
+
+    def test_missing_doi_param_returns_422(self, client):
+        resp = client.get("/connections/publication")
+        assert resp.status_code == 422
+
+    def test_empty_doi_returns_422(self, client):
+        resp = client.get("/connections/publication", params={"doi": ""})
+        assert resp.status_code == 422
+
+    def test_doi_too_long_returns_422(self, client):
+        resp = client.get("/connections/publication", params={"doi": "x" * 501})
+        assert resp.status_code == 422
+
+    def test_publications_error_returns_500(self, client, app):
+        with _mock_publications_repo(app) as mock:
+            mock.find_details_by_doi.side_effect = PublicationsError("db error")
+            resp = client.get("/connections/publication", params={"doi": "10.1/a"})
+        assert resp.status_code == 500
+        assert resp.json()["detail"] == "Connections query failed."
+
+    def test_unexpected_error_returns_500(self, client, app):
+        with _mock_publications_repo(app) as mock:
+            mock.find_details_by_doi.side_effect = RuntimeError("boom")
+            resp = client.get("/connections/publication", params={"doi": "10.1/a"})
+        assert resp.status_code == 500
+
+    def test_authors_can_be_empty(self, client, app):
+        with _mock_publications_repo(
+            app,
+            find_details_by_doi={
+                "doi": "10.1/no-authors",
+                "title": "Solo Paper",
+                "year": 2020,
+                "category": "article",
+                "abstract": None,
+                "authors": [],
+            },
+        ):
+            resp = client.get("/connections/publication", params={"doi": "10.1/no-authors"})
+        assert resp.status_code == 200
+        assert resp.json()["authors"] == []
+
+    def test_optional_fields_can_be_null(self, client, app):
+        with _mock_publications_repo(
+            app,
+            find_details_by_doi={
+                "doi": "10.1/minimal",
+                "title": None,
+                "year": None,
+                "category": None,
+                "abstract": None,
+                "authors": [],
+            },
+        ):
+            resp = client.get("/connections/publication", params={"doi": "10.1/minimal"})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["doi"] == "10.1/minimal"
+        assert data["title"] is None
+        assert data["year"] is None

@@ -4,7 +4,7 @@
 
 from typing import TypedDict
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.connections import EntityType
 
@@ -35,32 +35,44 @@ class LLMPayload(TypedDict):
     messages: list[LLMMessage]
     stream: bool
     options: LLMOptions
+    # Toggles a reasoning model's chain-of-thought (streamed in message.thinking). For grounded
+    # context-only answering we send think=False so the hidden reasoning pass doesn't add latency;
+    # Ollama ignores this for non-thinking models (e.g. gemma4), so it is safe to always send.
+    think: bool
+    # Ollama keep-alive: -1 pins the model in VRAM so it doesn't cold-reload between requests.
+    keep_alive: int
 
 
 # EntityRef is sent by the frontend in the pipeline request body.
 # It carries just enough information to identify the entity and seed the LLM context —
 # the full graph data is fetched server-side using the id.
 class EntityRef(BaseModel):
-    id: str
+    # Length caps are abuse protection: these fields flow into Cypher parameters
+    # and the LLM prompt, and no real identifier or display name approaches them.
+    id: str = Field(max_length=256)
     type: EntityType
     # label is the human-readable display name, used only in the LLM system prompt.
-    label: str
+    label: str = Field(max_length=512)
 
     def context_text(self) -> str:
-        """One-line entity description prepended to every LLM system prompt."""
+        """One-line entity description prepended to every LLM user prompt."""
         return f"The following user query is related to a {self.type} named '{self.label}'."
 
 
 class PipelineRequest(BaseModel):
     entity: EntityRef
-    language: str = "en"
-    # Optional user prompt. When present it is used as the LLM user message and as the
-    # retrieval seed (HyDE + data-budget). When absent the backend falls back to the
-    # fixed per-pipeline prompt in app.prompts so the request stays valid on clients that
-    # do not send one.
-    prompt: str | None = None
+    language: str = Field(default="en", max_length=16)
     # Optional publication-year filter mirroring the right-panel filter on the frontend.
     # Applied to graph queries and vector-search post-filter so the LLM sees only
     # publications that would be visible under the user's current view.
     publication_year_from: int | None = None
     publication_year_to: int | None = None
+    # Optional topic the user wants to focus the prompt on (e.g. "machine learning").
+    # When set, it is appended to the user prompt so the LLM narrows its answer accordingly.
+    topic: str | None = Field(default=None, max_length=200)
+    # Optional model override; when omitted the server default (settings.CHAT_MODEL) is used.
+    model: str | None = Field(default=None, max_length=100)
+    # Reasoning toggle. True/False is an explicit tester choice (the demo-mode header
+    # switch); None (regular installs never send the field) lets the server decide per
+    # pipeline via `app.prompts.PIPELINE_THINKING`.
+    think: bool | None = Field(default=None)

@@ -6,6 +6,7 @@ import pytest
 
 from app.utils.formatters import (
     _normalize_versions,
+    authors_by_doi_from_author_root_rows,
     clean_name,
     clean_title,
     format_organizations,
@@ -20,6 +21,18 @@ def test_clean_name_handles_hash_comma_and_empty():
     assert clean_name(", Doe, J.") == "Doe, J."
     assert clean_name("   ") == ""
     assert clean_name(None) == ""
+
+
+def test_authors_by_doi_deduplicates_names_per_doi():
+    rows = [
+        {"doi": "10.1/a", "author_id": "1", "rawName": "Alice A."},
+        {"doi": "10.1/a", "author_id": "2", "rawName": "alice a."},
+        {"doi": "10.1/b", "author_id": "3", "rawName": "Bob B.#x"},
+    ]
+    assert authors_by_doi_from_author_root_rows(rows) == {
+        "10.1/a": ["Alice A."],
+        "10.1/b": ["Bob B."],
+    }
 
 
 def test_clean_title_edge_cases():

@@ -2,21 +2,14 @@
 // University within the Software Project course.
 // © Copyright Utrecht University (Department of Information and Computing Sciences)
 
-MATCH (root:RicgraphNode {value: $rootValue})-[:LINKS_TO]-(pub:RicgraphNode {name: 'DOI'})
-      -[:LINKS_TO]-(other:RicgraphNode {name: 'person-root'})
-WHERE other <> root
-  AND NOT coalesce(pub.category, '') IN $excludeCategories
-WITH other, count(DISTINCT pub) AS sharedPubs
-MATCH (other)-[:LINKS_TO]-(fn:RicgraphNode)
-WHERE fn.name IN ['FULL_NAME', 'FULL_NAME_ASCII']
-WITH other.value AS author_id, fn.value AS name, sharedPubs,
-     CASE
-       WHEN fn.value CONTAINS ',' THEN 3
-       WHEN fn.value CONTAINS ' ' THEN 2
-       ELSE 1
-     END AS formatScore
-ORDER BY author_id, formatScore DESC, size(fn.value) DESC
-WITH author_id, head(collect(name)) AS rawName, sharedPubs
-RETURN author_id, rawName, sharedPubs
-ORDER BY sharedPubs DESC, rawName
+// Top collaborators for LLM context. CO_AUTHORED is materialized once per pair
+// (queried undirected), so this is ONE hop instead of person→DOI→person.
+// Ranking: shared-output count first, then recency tiebreak (product decision 2026-06-10).
+MATCH (root:Person {id: $rootValue})-[c:CO_AUTHORED]-(other:Person)
+RETURN other.id AS author_id,
+       coalesce(other.display_name, other.name) AS rawName,
+       c.n_outputs AS sharedPubs,
+       c.last_year AS lastYear,
+       coalesce(other.is_uu_staff, false) AS is_internal
+ORDER BY sharedPubs DESC, lastYear DESC, rawName ASC
 LIMIT $limit

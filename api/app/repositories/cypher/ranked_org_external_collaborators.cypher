@@ -2,26 +2,23 @@
 // University within the Software Project course.
 // © Copyright Utrecht University (Department of Information and Computing Sciences)
 
-// External collaborators: people who have co-authored with org members but are not
-// themselves members of the organisation. Ranked by number of shared publications.
-MATCH (org:RicgraphNode {value: $entityId})
-      -[:LINKS_TO]-(member:RicgraphNode {name: 'person-root'})
-      -[:LINKS_TO]-(pub:RicgraphNode {name: 'DOI'})
-      -[:LINKS_TO]-(other:RicgraphNode {name: 'person-root'})
-WHERE other <> member
-  AND NOT (org)-[:LINKS_TO]-(other)
-  AND NOT coalesce(pub.category, '') IN $excludeCategories
-WITH other, count(DISTINCT pub) AS sharedPubs
-MATCH (other)-[:LINKS_TO]-(fn:RicgraphNode)
-WHERE fn.name IN ['FULL_NAME', 'FULL_NAME_ASCII']
-WITH other.value AS author_id, fn.value AS name, sharedPubs,
-     CASE
-       WHEN fn.value CONTAINS ',' THEN 3
-       WHEN fn.value CONTAINS ' ' THEN 2
-       ELSE 1
-     END AS formatScore
-ORDER BY author_id, formatScore DESC, size(fn.value) DESC
-WITH author_id, head(collect(name)) AS rawName, sharedPubs
-RETURN author_id, rawName, sharedPubs
-ORDER BY sharedPubs DESC, rawName
+// External collaborators: people who co-authored with members of the organisation
+// (including sub-units via PART_OF) but are not themselves members.
+// CO_AUTHORED collapses the old member→DOI→person fan-out to one weighted hop;
+// pairs are summed per external person across all members they collaborate with.
+MATCH (org:Organization {id: $entityId})
+MATCH (org)<-[:PART_OF*0..]-(unit:Organization)<-[:AFFILIATED_WITH]-(member:Person)
+WITH collect(DISTINCT member) AS members
+UNWIND members AS member
+MATCH (member)-[c:CO_AUTHORED]-(other:Person)
+WHERE NOT other IN members
+WITH other, sum(c.n_outputs) AS sharedPubs, max(c.last_year) AS lastYear
+ORDER BY sharedPubs DESC, lastYear DESC, other.name ASC
 LIMIT $limit
+OPTIONAL MATCH (other)-[xa:AFFILIATED_WITH]->(ext:Organization)
+WHERE coalesce(xa.current, false)
+WITH other, sharedPubs, lastYear, collect(DISTINCT ext.name)[0] AS external_org
+RETURN other.id AS author_id, coalesce(other.display_name, other.name) AS rawName, sharedPubs,
+       lastYear, external_org,
+       coalesce(other.is_uu_staff, false) AS is_internal
+ORDER BY sharedPubs DESC, lastYear DESC, rawName ASC

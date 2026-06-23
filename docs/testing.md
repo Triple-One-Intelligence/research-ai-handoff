@@ -19,11 +19,10 @@ api/tests/
 ## Running Tests
 
 ```bash
-make test-unit         # unit only, offline
-make test-integration  # needs: make dev
-make test-smoke        # needs: running server
-make lint              # ruff check
-make test              # all of the above
+make test-unit    # unit tests only, offline
+make test-dev     # integration + smoke dev tests — needs: make dev
+make test-deploy  # smoke tests on prod server
+make test         # test-unit + test-dev
 ```
 
 ## Unit Tests
@@ -36,7 +35,7 @@ Tests skip when the pod is unreachable. Cover health, autocomplete, connections,
 
 ## Smoke Tests
 
-Run against the production server or a local instance started with `make dev`. Set `SMOKE_CONNECTIONS_ENTITY_ID` to the `value` field of a person-root node in the graph for connection testing. Tests skip (not fail) when the SSH tunnel is inactive.
+Run against the production server or a local instance started with `make dev`. Set `SMOKE_CONNECTIONS_ENTITY_ID` to the `id` property of a `:Person` node in the graph for connection testing. Tests skip (not fail) when the SSH tunnel is inactive.
 
 ## Frontend
 

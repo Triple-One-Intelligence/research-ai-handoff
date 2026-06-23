@@ -3,18 +3,54 @@
  * © Copyright Utrecht University (Department of Information and Computing Sciences)
  */
 
+.entity-breadcrumb-bar {
+  --breadcrumb-bar-padding-y: 0.5rem;
+  --breadcrumb-item-padding-y: 0.2rem;
+  --breadcrumb-font-size: 0.85rem;
+  --breadcrumb-icon-size: 1rem;
+
+  background: var(--white);
+  border-bottom: 1px solid var(--border-light);
+  padding: var(--breadcrumb-bar-padding-y) 1.5rem;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  /* Match filled bar: vertical padding + link padding + tallest crumb (icon or text line) */
+  min-height: calc(
+    var(--breadcrumb-bar-padding-y) * 2
+    + var(--breadcrumb-item-padding-y) * 2
+    + max(var(--breadcrumb-icon-size), calc(var(--breadcrumb-font-size) * 1.2))
+  );
+}
+
 .breadcrumb-trail {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   min-width: 0;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 
-.breadcrumb-divider {
-  color: rgba(255, 255, 255, 0.35);
-  font-weight: 300;
-  flex-shrink: 0;
+.breadcrumb-trail::-webkit-scrollbar {
+  height: 6px;
+}
+
+.breadcrumb-trail::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.breadcrumb-trail::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
 }
 
 .breadcrumb-list {
@@ -25,50 +61,93 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  min-width: 0;
-  overflow: hidden;
+  width: max-content;
+  min-width: 100%;
 }
 
 .breadcrumb-item {
   display: flex;
   align-items: center;
-  min-width: 0;
+  flex-shrink: 0;
+}
+
+.breadcrumb-icon {
+  flex-shrink: 0;
+  width: var(--breadcrumb-icon-size);
+  height: var(--breadcrumb-icon-size);
+  color: currentColor;
+}
+
+.breadcrumb-icon.icon-badge {
+  min-width: var(--breadcrumb-icon-size);
+  min-height: var(--breadcrumb-icon-size);
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.breadcrumb-icon.icon-badge > svg {
+  width: var(--breadcrumb-icon-size);
+  height: var(--breadcrumb-icon-size);
+  color: currentColor;
+}
+
+.breadcrumb-link .breadcrumb-icon {
+  color: var(--text-secondary);
+}
+
+.breadcrumb-current .breadcrumb-icon {
+  color: var(--navy);
 }
 
 .breadcrumb-link {
-  background: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.4rem;
   border: none;
-  padding: 0.15rem 0.35rem;
   border-radius: 4px;
+  background: none;
+  box-shadow: none;
   font: inherit;
-  color: rgba(255, 255, 255, 0.7);
-  cursor: pointer;
+  font-weight: 500;
+  color: var(--text-secondary);
   text-decoration: none;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 160px;
+  cursor: pointer;
   transition: color 0.15s, background 0.15s;
 }
 
 .breadcrumb-link:hover {
-  color: white;
-  background: rgba(255, 255, 255, 0.1);
+  color: var(--navy);
+  background: var(--bg);
 }
 
 .breadcrumb-separator {
-  color: rgba(255, 255, 255, 0.3);
-  font-weight: 300;
-  margin: 0 0.1rem;
+  color: var(--text-muted);
+  font-weight: 400;
+  margin: 0 0.15rem;
   flex-shrink: 0;
+  font-size: 0.75rem;
 }
 
 .breadcrumb-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   font-weight: 600;
-  color: white;
+  color: var(--navy);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 220px;
-  padding: 0.15rem 0.35rem;
+  padding: 0.2rem 0.4rem;
+}
+
+@media (max-width: 767px) {
+  .entity-breadcrumb-bar {
+    --breadcrumb-bar-padding-y: 0.4rem;
+    --breadcrumb-font-size: 0.78rem;
+    padding: var(--breadcrumb-bar-padding-y) 0.75rem;
+  }
+
+  .breadcrumb-trail {
+    font-size: 0.78rem;
+  }
 }

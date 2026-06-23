@@ -20,5 +20,12 @@ Network=research-ai-net
 
 EnvironmentFile=/etc/research-ai/research-ai-prod.env
 
-[Install]
-WantedBy=multi-user.target
+# Bronze raw-storage layer (`make harvest`): persist captured raw API
+# responses + embeddings on the host at /var/lib/research-ai/bronze so the graph
+# can be rebuilt a different/faster way without re-harvesting or re-embedding.
+# Created on first use. After enabling, `systemctl daemon-reload` + restart only
+# this service (no Neo4j wipe) for the mount to apply.
+Volume=/var/lib/research-ai/bronze:/work/bronze:Z
+
+# [Install] section is appended at install time by `make deploy` when
+# AUTOSTART_ON_BOOT=true in research-ai-prod.env. Do not add one here.

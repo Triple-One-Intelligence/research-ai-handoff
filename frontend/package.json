@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/merriweather": "^5.2.11",
+    "@fontsource/open-sans": "^5.2.7",
     "axios": "^1.13.5",
     "i18next": "^25.8.13",
     "react": "^19.2.0",

@@ -1,0 +1,158 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.documentation-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  background: transparent;
+  color: var(--text);
+}
+
+.documentation-page .entity-breadcrumb-bar {
+  display: flex;
+  justify-content: center;
+  padding-left: 2rem;
+  padding-right: 2rem;
+}
+
+.documentation-page .entity-breadcrumb-bar nav {
+  width: 100%;
+  max-width: 56rem;
+}
+
+.documentation-page__back {
+  border: none;
+  box-shadow: none;
+  background-color: transparent;
+}
+
+.documentation-page__back:hover:not(:disabled) {
+  border: none;
+  box-shadow: none;
+  background-color: var(--hover);
+}
+
+.documentation-page__main {
+  flex: 1;
+  /* Match .entity-main horizontal padding so docs align with the entity page column */
+  padding: 1.25rem 2rem 2.5rem;
+}
+
+.documentation-page__article {
+  width: 100%;
+  /* Same max-width as .entity-main > * (AI output / prompt column) */
+  max-width: 56rem;
+  margin: 0 auto;
+  background: var(--white);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
+  padding: 1.75rem 1.75rem 2.25rem;
+  box-shadow: var(--shadow-sm);
+  line-height: 1.65;
+}
+
+.documentation-page__article h1 {
+  font-size: 1.65rem;
+  line-height: 1.25;
+  margin: 0 0 1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+
+.documentation-page__article h2 {
+  font-size: 1.2rem;
+  margin: 1.75rem 0 0.65rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--border-light);
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.documentation-page__article h2:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+
+.documentation-page__article h3 {
+  font-size: 1.05rem;
+  margin: 1.25rem 0 0.5rem;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.documentation-page__article p {
+  margin: 0 0 0.85rem;
+  color: var(--text-secondary);
+}
+
+.documentation-page__article ul {
+  margin: 0 0 0.85rem;
+  padding-left: 1.35rem;
+  color: var(--text-secondary);
+}
+
+.documentation-page__article li {
+  margin-bottom: 0.35rem;
+}
+
+.documentation-page__article hr {
+  border: none;
+  border-top: 1px solid var(--border-light);
+  margin: 1.25rem 0;
+}
+
+.documentation-page__article pre {
+  margin: 0.75rem 0 1rem;
+  padding: 1rem 1.1rem;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre;
+  color: var(--text);
+}
+
+.documentation-page__article strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.documentation-page__article a {
+  color: var(--accent);
+}
+
+.documentation-page__article a:hover {
+  color: var(--accent-dark);
+}
+
+@media (max-width: 767px) {
+  .documentation-page .entity-breadcrumb-bar {
+    padding-left: 0.85rem;
+    padding-right: 0.85rem;
+  }
+
+  .documentation-page__main {
+    /* Match .entity-main padding on small screens */
+    padding: 1rem 0.85rem 2rem;
+  }
+
+  .documentation-page__article {
+    padding: 1.25rem 1.1rem 1.75rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .documentation-page__article h1 {
+    font-size: 1.4rem;
+  }
+
+  .documentation-page__article pre {
+    font-size: 0.7rem;
+    padding: 0.75rem 0.85rem;
+  }
+}

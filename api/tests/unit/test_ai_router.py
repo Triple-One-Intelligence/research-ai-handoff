@@ -40,7 +40,7 @@ class TestGetSimilarPublications:
         with patch.object(service, "embed", new_callable=AsyncMock) as mock_embed:
             mock_embed.side_effect = AIServiceConnectionError("AI service down")
             with pytest.raises(AIServiceConnectionError):
-                await service.get_similar_publications("test prompt", entity, top_k=5)
+                await service.get_similar_publications("test prompt", "en", entity, top_k=5)
 
     @pytest.mark.asyncio
     async def test_empty_results(self):
@@ -48,7 +48,7 @@ class TestGetSimilarPublications:
         entity = EntityRef(id="p1", type="person", label="Test")
         service.publications.find_similar_by_vector.return_value = []
         with patch.object(service, "embed", new_callable=AsyncMock, return_value=[0.1] * 768):
-            result = await service.get_similar_publications("test", entity, top_k=5)
+            result = await service.get_similar_publications("test", "en", entity, top_k=5)
             assert result == []
 
     @pytest.mark.asyncio
@@ -57,6 +57,6 @@ class TestGetSimilarPublications:
         entity = EntityRef(id="person-123", type="person", label="Test Person")
         service.publications.find_similar_by_vector.return_value = []
         with patch.object(service, "embed", new_callable=AsyncMock, return_value=[0.1] * 768):
-            await service.get_similar_publications("test", entity, top_k=5)
+            await service.get_similar_publications("test", "en", entity, top_k=5)
             call_args = service.publications.find_similar_by_vector.call_args
             assert call_args.args[1] == entity or call_args.kwargs.get("entity") == entity

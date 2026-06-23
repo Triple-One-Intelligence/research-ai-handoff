@@ -6,41 +6,52 @@
 .ai-output-box-container {
   display: flex;
   flex-direction: column;
-  padding: 20px;
-  background-color: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+  padding: 1.25rem;
+  background-color: var(--white);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
 }
 
 .ai-output-box-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #eaeaea;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-light);
 }
 
 .ai-output-box-header h3 {
   margin: 0;
-  font-size: 1.1rem;
-  color: #333;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--navy);
 }
 
 .ai-output-box {
-  padding: 16px;
-  background-color: #f9f9f9;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  font-family: "Inter", system-ui, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 0.95rem;
-  line-height: 1.6;
-  color: #2c3e50;
+  padding: 1rem;
+  background-color: var(--bg);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  line-height: 1.7;
+  color: var(--text);
 }
 
 .ai-output-box.errored {
-  border-color: #f5c2c2;
-  background-color: #fdf2f2;
+  border-color: var(--error-border);
+  background-color: var(--error-light);
+}
+
+/* Recent-publications runs: extra vertical rhythm between list items and stacked paragraphs in a item. */
+.ai-output-box.ai-output-box--recent-publications ul > li + li {
+  margin-top: 0.75em;
+}
+
+.ai-output-box.ai-output-box--recent-publications li p + p {
+  margin-top: 0.35em;
 }
 
 .ai-output-box h1,
@@ -48,12 +59,12 @@
 .ai-output-box h3 {
   margin-top: 1em;
   margin-bottom: 0.5em;
-  color: #1a2530;
+  color: var(--navy);
 }
 
-.ai-output-box h1 { font-size: 1.3rem; }
-.ai-output-box h2 { font-size: 1.15rem; }
-.ai-output-box h3 { font-size: 1.05rem; }
+.ai-output-box h1 { font-size: 1.2rem; }
+.ai-output-box h2 { font-size: 1.1rem; }
+.ai-output-box h3 { font-size: 1rem; }
 
 .ai-output-box p {
   margin: 0.5em 0;
@@ -70,52 +81,53 @@
 }
 
 .ai-output-box a {
-  color: #2563eb;
+  color: var(--accent);
   text-decoration: none;
 }
 
 .ai-output-box a:hover {
   text-decoration: underline;
+  color: var(--accent-dark);
 }
 
 .ai-output-box strong {
-  color: #1a2530;
+  color: var(--navy);
 }
 
 .ai-output-box code {
-  background-color: #e8e8e8;
+  background-color: var(--border);
   padding: 0.15em 0.4em;
   border-radius: 3px;
   font-size: 0.9em;
 }
 
 .ai-output-box pre {
-  background-color: #e8e8e8;
+  background-color: var(--border);
   padding: 0.75em;
   border-radius: 4px;
   overflow-x: auto;
 }
 
 .ai-output-box blockquote {
-  border-left: 3px solid #cbd5e1;
+  border-left: 3px solid var(--border);
   margin: 0.5em 0;
   padding: 0.25em 1em;
-  color: #64748b;
+  color: var(--text-secondary);
 }
 
 .ai-output-box hr {
   border: none;
-  border-top: 1px solid #e0e0e0;
+  border-top: 1px solid var(--border-light);
   margin: 1em 0;
 }
 
 .summary-box {
-  background-color: #eef4fb;
-  border-left: 3px solid #3b82f6;
-  border-radius: 4px;
-  padding: 10px 14px;
-  margin-bottom: 16px;
-  font-size: 0.9rem;
+  background-color: var(--hover);
+  border-left: 3px solid var(--accent-yellow);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.88rem;
 }
 
 .summary-box ul {
@@ -125,7 +137,7 @@
 
 .summary-box li {
   margin: 0.2em 0;
-  color: #1e3a5f;
+  color: var(--text);
 }
 
 .summary-loading {
@@ -134,31 +146,231 @@
 
 .summary-placeholder {
   font-style: italic;
-  color: #4a6fa5;
+  color: var(--text-muted);
+}
+
+.summary-box .entity-mention,
+.summary-box .entity-mention--person,
+.summary-box .entity-mention--organization {
+  background-color: var(--white);
+  border-color: var(--border);
+}
+
+.summary-box a.entity-mention:hover,
+.summary-box a.entity-mention:focus-visible,
+.summary-box a.entity-mention--person:hover,
+.summary-box a.entity-mention--organization:hover {
+  background-color: var(--hover);
 }
 
 .entity-mention {
-  background-color: #fef9c3;
-  border-radius: 3px;
-  padding: 0.05em 0.25em;
+  display: inline;
+  font-weight: 500;
+  font-size: 0.9em;
+  line-height: 1.35;
+  color: var(--text);
+  background-color: var(--hover);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.12em 0.5em;
+  margin: 0 0.06em;
   cursor: pointer;
   font-style: normal;
-  border-bottom: 1.5px solid #ca8a04;
-  color: inherit;
-  transition: background-color 0.15s;
+  text-decoration: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
-.entity-mention:hover {
-  background-color: #fde68a;
+.ai-output-box a.entity-mention:hover,
+.ai-output-box a.entity-mention:focus-visible {
+  color: var(--accent-dark);
+  background-color: var(--white);
+  border-color: var(--accent-yellow);
+  text-decoration: none;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
+.entity-mention:focus-visible {
+  outline: 2px solid var(--accent-yellow);
+  outline-offset: 2px;
+}
+
+.entity-mention--person,
 .entity-mention--organization {
-  background-color: #dbeafe;
-  border-bottom-color: #2563eb;
+  color: var(--text);
+  background-color: var(--hover);
+  border-color: var(--border);
 }
 
-.entity-mention--organization:hover {
-  background-color: #bfdbfe;
+.ai-output-box a.entity-mention--person:hover,
+.ai-output-box a.entity-mention--organization:hover,
+.ai-output-box a.entity-mention--person:focus-visible,
+.ai-output-box a.entity-mention--organization:focus-visible {
+  color: var(--accent-dark);
+  background-color: var(--white);
+  border-color: var(--accent-yellow);
+}
+
+/* Inline citation link rendered as a true superscript number, mirroring
+ * the conventions used in academic writing. Anchors to the corresponding
+ * entry in the references box. Modifier-clicks fall through to the native
+ * anchor so users can open the fragment in a new tab. */
+.ai-output-box .citation-link {
+  font-size: 0.72em;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: super;
+  color: var(--accent);
+  text-decoration: none;
+  padding: 0 1px;
+  transition: color 0.12s;
+}
+
+.ai-output-box .citation-link:hover,
+.ai-output-box .citation-link:focus-visible {
+  color: var(--accent-dark);
+  text-decoration: underline;
+  outline: none;
+}
+
+/* Sleek references list shown beneath the prose. */
+.references-box {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-yellow);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg);
+}
+
+.references-box__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.references-box__heading {
+  margin: 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.references-box__item--unused {
+  opacity: 0.7;
+}
+
+.references-box__unused-tag {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  background-color: var(--border-light);
+  color: var(--text-secondary);
+  padding: 1px 4px;
+  border-radius: 3px;
+  margin-left: 8px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.references-box__list {
+  margin: 0;
+  padding-left: 1.6em;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.references-box__item {
+  margin: 0.2em 0;
+  scroll-margin-top: 80px;
+  transition: background-color 0.4s ease;
+  border-radius: 3px;
+}
+
+.references-box__item--flash {
+  background-color: var(--warning-flash);
+}
+
+.references-box__link {
+  display: inline;
+  padding: 0.1rem 0.25rem;
+  margin: -0.1rem -0.25rem;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 2px;
+  word-break: break-word;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, text-decoration-color 0.15s;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+button.references-box__link {
+  text-align: inherit;
+}
+
+.references-box__link:hover,
+.references-box__link:focus-visible {
+  color: var(--accent-dark);
+  background: var(--hover);
+  text-decoration-color: var(--accent-dark);
+  outline: none;
+}
+
+.generating-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text-secondary);
+  font-style: italic;
+  font-size: 0.9rem;
+}
+
+.generating-dots {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.generating-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-yellow);
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+
+.generating-dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.generating-dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes pulse-dot {
+  0%, 80%, 100% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 .full-answer.generating::after {
@@ -176,4 +388,63 @@
   50% {
     opacity: 0;
   }
+}
+
+@media (max-width: 767px) {
+  .ai-output-box-container {
+    padding: 1rem;
+  }
+
+  .ai-output-box {
+    padding: 0.85rem;
+    font-size: 0.88rem;
+  }
+
+  .ai-output-box h1 { font-size: 1.1rem; }
+  .ai-output-box h2 { font-size: 1rem; }
+  .ai-output-box h3 { font-size: 0.95rem; }
+}
+
+/* Collapsible reasoning panel (shown only when the thinking switch is on). */
+.thinking-panel {
+  margin: 0 0 0.75rem;
+  border: 1px solid var(--border, #e0e4ea);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-muted, #f7f8fa);
+}
+
+.thinking-panel__summary {
+  cursor: pointer;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary, #5a6577);
+  list-style: none;
+  user-select: none;
+}
+
+.thinking-panel__summary::-webkit-details-marker { display: none; }
+
+.thinking-panel__summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 0.4rem;
+  transition: transform 0.15s ease;
+}
+
+.thinking-panel[open] .thinking-panel__summary::before {
+  transform: rotate(90deg);
+}
+
+.thinking-panel__body {
+  max-height: 16rem;
+  overflow-y: auto;
+  padding: 0.6rem 0.8rem;
+  border-top: 1px solid var(--border, #e0e4ea);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-secondary, #5a6577);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }

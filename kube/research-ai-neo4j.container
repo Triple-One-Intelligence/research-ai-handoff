@@ -23,6 +23,10 @@ PublishPort=127.0.0.1:7474:7474
 PublishPort=127.0.0.1:7687:7687
 
 Volume=neo4j-data:/data
+# Disable SELinux/ACL relabeling on the volume — neo4j runs as UID 7474
+# inside the container and the host's labels/ACLs deny it otherwise
+# (su-exec would fail with "Permission denied").
+SecurityLabelDisable=true
 
-[Install]
-WantedBy=multi-user.target
+# [Install] section is appended at install time by `make deploy` when
+# AUTOSTART_ON_BOOT=true in research-ai-prod.env. Do not add one here.

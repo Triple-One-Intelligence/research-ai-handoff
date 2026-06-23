@@ -1,0 +1,22 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+.demo-banner {
+  flex-shrink: 0;
+  background: var(--accent-yellow, #f5c518);
+  color: var(--navy, #1a2a4a);
+  text-align: center;
+  padding: 0.3rem 1rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  z-index: 20;
+  line-height: 1.4;
+}
+
+.demo-banner--harvesting {
+  background: var(--accent-orange, #e8650d);
+  color: #fff;
+}

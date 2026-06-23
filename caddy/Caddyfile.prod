@@ -1,0 +1,33 @@
+# Caddy runs behind a host-level reverse proxy (nginx, used by Guacamole
+# on this host), so it serves plain HTTP on container port 80 — nginx
+# terminates TLS upstream and forwards here.
+{
+    auto_https off
+    servers {
+        # nginx (the TLS-terminating host proxy) connects from a private/loopback
+        # address; trusting it lets its X-Forwarded-For (real client IP) reach
+        # the API, which keys per-client rate limits on it.
+        trusted_proxies static private_ranges
+    }
+}
+
+:80 {
+    # Defence-in-depth headers (TLS/HSTS is nginx's job upstream).
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        -Server
+    }
+
+    handle_path /api/* {
+        reverse_proxy research-ai-api:8000
+    }
+
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

@@ -1,0 +1,7 @@
+# Silver chain (build server only): bronze -> staging/gold parquet -> Neo4j CSVs.
+# Installed on the host (or a venv) that runs `python -m app.scripts.silver.run_all`;
+# not part of the API image.
+-r requirements.txt
+duckdb>=1.0,<2.0
+pyarrow>=16.0,<22.0
+scipy>=1.11,<2.0

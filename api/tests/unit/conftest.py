@@ -11,3 +11,9 @@ os.environ.setdefault("REMOTE_NEO4J_USER", "test")
 os.environ.setdefault("REMOTE_NEO4J_PASS", "test")
 os.environ.setdefault("AI_SERVICE_URL", "http://test")
 os.environ.setdefault("CORS_ORIGINS", "http://test")
+# Abuse protection off for the suite: hundreds of requests arrive from one
+# TestClient "IP" in seconds, which is exactly what the limiter exists to stop.
+# The middleware itself is covered by tests/unit/utils_tests/test_security.py.
+os.environ.setdefault("RATE_LIMIT_GENERAL_PER_MINUTE", "0")
+os.environ.setdefault("RATE_LIMIT_PIPELINE_PER_MINUTE", "0")
+os.environ.setdefault("PIPELINE_MAX_CONCURRENT", "0")

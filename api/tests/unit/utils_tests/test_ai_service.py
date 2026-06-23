@@ -22,10 +22,10 @@ class TestConfigDefaults:
         assert settings.AI_SERVICE_URL == os.environ["AI_SERVICE_URL"]
 
     def test_chat_model_default(self):
-        assert settings.CHAT_MODEL == os.getenv("CHAT_MODEL", "command-r:35b")
+        assert settings.CHAT_MODEL == os.getenv("CHAT_MODEL", "gemma4:26b")
 
     def test_embed_model_default(self):
-        assert settings.EMBED_MODEL == os.getenv("EMBED_MODEL", "snowflake-arctic-embed2")
+        assert settings.EMBED_MODEL == os.getenv("EMBED_MODEL", "qwen3-embedding:0.6b")
 
     def test_embed_dimensions_default(self):
         assert settings.EMBED_DIMENSIONS == int(os.getenv("EMBED_DIMENSIONS", "1024"))
@@ -113,6 +113,7 @@ class TestEmbed:
                 "input": "test input",
                 "model": settings.EMBED_MODEL,
                 "options": {"num_gpu": settings.EMBED_NUM_GPU},
+                "keep_alive": -1,
             },
         )
 

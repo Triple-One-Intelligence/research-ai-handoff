@@ -6,33 +6,33 @@ University within the Software Project course.
 
 # Research AI
 
-A research publication discovery platform that combines [Ricgraph](https://github.com/UtrechtUniversity/ricgraph) with AI-powered semantic search. It harvests research metadata into a Neo4j graph database, enriches publications with abstracts and vector embeddings, and exposes a search API with a web frontend.
+A research publication discovery platform with AI-powered semantic search. It harvests research metadata (Pure, OpenAlex, RSD, Yoda, ROR, ORCID) into a raw "bronze" store, builds a typed Neo4j graph from it offline, and exposes a search API with a web frontend and grounded AI prompts.
 
 ## Architecture
 
 ```
 ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
 │   Frontend   │◄──►│     API      │◄──►│    Neo4j     │
-│  (React/Vite)│    │   (FastAPI)  │    │  (Graph DB)  │
+│  (React/Vite)│    │   (FastAPI)  │    │ (typed graph)│
 └──────────────┘    └──────┬───────┘    └──────▲───────┘
-                           │                   │
+                           │                   │ offline import
                     ┌──────▼───────┐    ┌──────┴───────┐
-                    │    Ollama    │    │   Ricgraph   │
-                    │   (AI/LLM)   │    │  (Harvester) │
+                    │    Ollama    │    │ bronze+silver│
+                    │   (AI/LLM)   │    │  (harvest)   │
                     └──────────────┘    └──────────────┘
 ```
 
 - **Frontend** — React SPA for searching and browsing researchers and publications
 - **API** — FastAPI backend handling search queries, autocomplete, and AI chat (streamed via SSE)
-- **Neo4j** — Graph database storing Ricgraph nodes (researchers, publications, DOIs, etc.) and vector embeddings
-- **Ricgraph** — Harvests research metadata from external sources (e.g. Pure, OpenAlex) into Neo4j
-- **Ollama** — Local AI service for generating text embeddings and powering semantic search and chat
+- **Neo4j** — Typed graph (`:Person`, `:ResearchOutput`, `:Organization`, `:Topic`) with fulltext + vector indexes
+- **Bronze + silver** — Harvesters capture raw API payloads into bronze; the silver chain rebuilds the graph from it deterministically (see [docs/harvest-pipeline.md](docs/harvest-pipeline.md))
+- **Ollama** — Local AI service for embeddings, retrieval helpers and the chat model
 
 ### Data Pipeline
 
-1. **Harvest** — Ricgraph harvests researcher and publication metadata into Neo4j
-2. **Enrich** — The enrichment script fetches abstracts from OpenAlex, generates vector embeddings via Ollama, and stores them on the Neo4j nodes
-3. **Search** — The API supports both fulltext search (exact/fuzzy matching) and vector similarity search (semantic meaning)
+1. **Harvest** — all sources are fetched into the bronze raw store (incremental, side-effect-free)
+2. **Silver rebuild** — bronze → staging → gold → embeddings → `neo4j-admin import` CSVs
+3. **Search** — the API combines fulltext search, vector similarity (HyDE-assisted) and graph queries
 
 ## Quick Start
 
@@ -65,7 +65,7 @@ make dev
 This builds the containers, opens an SSH tunnel to the remote services, and serves the app at **http://localhost:3000**.
 
 See [docs/development.md](docs/development.md) for the full development guide, WSL setup, Makefile reference, and deployment workflow. Additional docs:
-- [docs/user-manual.md](docs/user-manual.md) — User manual
+- **End-user documentation (“How it works”)** — Open **`/docs`** in the running web app (for example after `make dev`: `http://localhost:3000/docs`). The same page is linked from the app. Source copy: [frontend/src/pages/documentation/how-it-works.en.md](frontend/src/pages/documentation/how-it-works.en.md) and [how-it-works.nl.md](frontend/src/pages/documentation/how-it-works.nl.md).
 - [docs/release-notes.md](docs/release-notes.md) — Release notes
 - [docs/api-reference.md](docs/api-reference.md) — API endpoint reference
 - [docs/model-decisions.md](docs/model-decisions.md) — AI model choices and trade-offs

@@ -21,7 +21,7 @@ from app.schemas.entities import Member, Organization, Person, Suggestions
 
 class AbstractConnectionsService(ABC):
     @abstractmethod
-    def get_connections(
+    async def get_connections(
         self,
         entity_id: str,
         entity_type: str,
@@ -93,6 +93,7 @@ class AbstractAIService(ABC):
     async def get_similar_publications(
         self,
         prompt: str,
+        language: str,
         entity: EntityRef,
         top_k: int,
         *,
@@ -100,82 +101,41 @@ class AbstractAIService(ABC):
         hyde_text: str | None = None,
         year_from: int | None = None,
         year_to: int | None = None,
+        hyde_prompt_kind: str = "research_question",
+        vector_search_multiplier: int | None = None,
+        hyde_num_predict: int | None = None,
+        hyde_context_titles: list[str] | None = None,
     ) -> list[dict]: ...
 
     @abstractmethod
     async def generate_hypothetical_document(
         self,
         prompt: str,
+        language: str,
         entity: EntityRef,
         context_titles: list[str] | None = None,
+        *,
+        context_publication_blocks: list[str] | None = None,
+        hyde_prompt_kind: str = "research_question",
+        num_predict: int | None = None,
     ) -> str: ...
 
     @abstractmethod
-    def streaming_chat(self, payload: LLMPayload, initial_event: dict | None = None) -> StreamingResponse: ...
-
-
-class AbstractPipelineService(ABC):
-    @abstractmethod
-    async def executive_summary_context(
+    async def complete_chat(
         self,
-        entity: EntityRef,
-        prompt: str,
-        language: str = "en",
-        year_from: int | None = None,
-        year_to: int | None = None,
-    ) -> str: ...
-
-    @abstractmethod
-    async def cv_context(
-        self,
-        entity: EntityRef,
-        prompt: str,
-        language: str = "en",
-        year_from: int | None = None,
-        year_to: int | None = None,
-    ) -> str: ...
-
-    @abstractmethod
-    async def layman_summary_context(
-        self,
-        entity: EntityRef,
-        prompt: str,
-        language: str = "en",
-        year_from: int | None = None,
-        year_to: int | None = None,
-    ) -> str: ...
-
-    @abstractmethod
-    async def top_organizations_context(self, entity: EntityRef, prompt: str, language: str = "en") -> str: ...
-
-    @abstractmethod
-    async def top_collaborators_context(self, entity: EntityRef, prompt: str, language: str = "en") -> str: ...
-
-    @abstractmethod
-    async def recent_publications_context(
-        self,
-        entity: EntityRef,
-        prompt: str,
-        language: str = "en",
-        year_from: int | None = None,
-        year_to: int | None = None,
-    ) -> str: ...
-
-    @abstractmethod
-    def stream(
-        self,
+        *,
         system_prompt: str,
         user_prompt: str,
-        extra_options: dict | None = None,
-        initial_event: dict | None = None,
-    ) -> StreamingResponse: ...
+        llm_options: dict | None = None,
+        num_predict: int | None = None,
+    ) -> str: ...
 
     @abstractmethod
-    def stream_two_phase(
+    def streaming_chat(
         self,
-        system_prompt: str,
-        user_prompt: str,
-        language: str = "en",
-        extra_options: dict | None = None,
+        payload: LLMPayload,
         initial_event: dict | None = None,
+        sources_event: list[dict] | None = None,
+        entity_mentions_event: list[dict] | None = None,
+        request_start: float | None = None,
     ) -> StreamingResponse: ...

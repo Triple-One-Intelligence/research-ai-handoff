@@ -6,10 +6,11 @@ from typing import Any
 
 from app.schemas.entities import Member, Organization, Person, Publication
 from app.utils.pagination import parse_year
+from app.utils.text import clean_markup
 
 
-# Raw graph node values can contain a '#uuid' disambiguation suffix added by Ricgraph
-# when multiple entities share the same name. Strip it before displaying.
+# Legacy data can carry a '#uuid' disambiguation suffix on name values (added when
+# multiple entities shared the same name). Strip it before displaying.
 # Leading commas appear in some legacy "Lastname, Firstname" entries stored with a
 # stray comma; strip those too so the display name is clean.
 def clean_name(raw: str | None) -> str:
@@ -17,6 +18,28 @@ def clean_name(raw: str | None) -> str:
         return ""
     name = raw.split("#")[0].strip()
     return name[1:].strip() if name.startswith(",") else name
+
+
+def authors_by_doi_from_author_root_rows(rows: list[dict[str, Any]]) -> dict[str, list[str]]:
+    """Aggregate ``find_author_roots_for_dois`` rows into deduplicated names per DOI."""
+    by_doi: dict[str, list[str]] = {}
+    seen: dict[str, set[str]] = {}
+    for row in rows:
+        doi = row.get("doi")
+        if not doi:
+            continue
+        name = clean_name(row.get("rawName"))
+        if not name:
+            continue
+        if doi not in by_doi:
+            by_doi[doi] = []
+            seen[doi] = set()
+        key = name.casefold()
+        if key in seen[doi]:
+            continue
+        seen[doi].add(key)
+        by_doi[doi].append(name)
+    return by_doi
 
 
 # Publication titles (stored in the 'comment' property) can occasionally be returned
@@ -27,12 +50,11 @@ def clean_title(raw: Any) -> str | None:
     if raw is None:
         return None
     if isinstance(raw, list):
-        if not raw:
-            return None
-        first = raw[0]
-        return first.strip() or None if isinstance(first, str) else None
+        raw = raw[0] if raw and isinstance(raw[0], str) else None
     if isinstance(raw, str):
-        return raw.strip() or None
+        # Publisher metadata embeds <sub>/<i> formatting and escaped entities
+        # in ~2% of titles; strip to plain text before display/LLM use.
+        return clean_markup(raw)
     return None
 
 
@@ -68,7 +90,17 @@ def format_people(rows: list[dict[str, Any]]) -> list[Person]:
         name = clean_name(row.get("rawName"))
         raw_sort_name = row.get("sort_name")
         sort_name = raw_sort_name if isinstance(raw_sort_name, str) else None
-        result.append(Person(author_id=row["author_id"], name=name, sort_name=sort_name))
+        raw_internal = row.get("is_internal")
+        is_internal = bool(raw_internal) if raw_internal is not None else None
+        raw_ext_org = row.get("external_org")
+        external_organization = raw_ext_org if isinstance(raw_ext_org, str) and raw_ext_org else None
+        result.append(Person(
+            author_id=row["author_id"],
+            name=name,
+            sort_name=sort_name,
+            is_internal=is_internal,
+            external_organization=external_organization,
+        ))
     return result
 
 
@@ -83,7 +115,29 @@ def format_members(rows: list[dict[str, Any]]) -> list[Member]:
 
 
 def format_organizations(rows: list[dict[str, Any]]) -> list[Organization]:
-    return [Organization(organization_id=row["organization_id"], name=row["name"]) for row in rows]
+    result = []
+    for row in rows:
+        raw_parents = row.get("parents")
+        parents = (
+            [p for p in raw_parents if isinstance(p, str) and p]
+            if isinstance(raw_parents, list)
+            else None
+        )
+        raw_current = row.get("is_current")
+        result.append(
+            Organization(
+                organization_id=row["organization_id"],
+                name=row["name"],
+                is_internal=bool(row.get("is_internal", False)),
+                parents=parents or None,
+                org_type=row.get("org_type"),
+                country=row.get("country"),
+                is_current=bool(raw_current) if raw_current is not None else None,
+                relation=row.get("relation"),
+                sort_name=row.get("sort_name") if isinstance(row.get("sort_name"), str) else None,
+            )
+        )
+    return result
 
 
 def format_publications(rows: list[dict[str, Any]]) -> list[Publication]:
@@ -93,6 +147,7 @@ def format_publications(rows: list[dict[str, Any]]) -> list[Publication]:
             title=clean_title(row.get("title")),
             year=parse_year(row.get("year")),
             category=row.get("category"),
+            venue=row.get("venue"),
             versions=_normalize_versions(row.get("versions")),
         )
         for row in rows

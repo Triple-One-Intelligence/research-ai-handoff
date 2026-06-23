@@ -18,12 +18,13 @@ Network=research-ai-net
 
 EnvironmentFile=/etc/research-ai/research-ai-prod.env
 
-# Public port for caddy
-PublishPort=80:80
-PublishPort=443:443
+# Bind to localhost only — host nginx (used by Guacamole etc.) proxies
+# public 80/443 to this port. The bundled Caddy still terminates the
+# upstream from nginx on its own port 80 inside the container.
+PublishPort=127.0.0.1:3000:80
 
 Volume=caddy-data:/data
 Volume=caddy-config:/config
 
-[Install]
-WantedBy=multi-user.target
+# [Install] section is appended at install time by `make deploy` when
+# AUTOSTART_ON_BOOT=true in research-ai-prod.env. Do not add one here.

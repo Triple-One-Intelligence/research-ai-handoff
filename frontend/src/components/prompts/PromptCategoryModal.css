@@ -1,0 +1,211 @@
+/* This program has been developed by students from the bachelor Computer Science at Utrecht
+ * University within the Software Project course.
+ * © Copyright Utrecht University (Department of Information and Computing Sciences)
+ */
+
+/* Native <dialog> shell: width cap, scrollable body, shared radius/shadow tokens. */
+.prompt-modal {
+  width: min(640px, 92vw);
+  max-height: 85vh;
+  margin: auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  background: var(--white);
+  overflow: hidden;
+}
+
+/* Dimmed backdrop with light blur so focus stays on the modal. */
+.prompt-modal::backdrop {
+  background: rgba(15, 23, 42, 0.35);
+  backdrop-filter: blur(3px);
+}
+
+.prompt-modal__content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+  padding: 1.5rem 1.75rem 1.75rem;
+  overflow-y: auto;
+  max-height: 85vh;
+  box-sizing: border-box;
+}
+
+.prompt-modal__close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 1;
+  color: var(--text-muted);
+}
+
+.prompt-modal__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-right: 2.25rem;
+}
+
+.prompt-modal__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--navy);
+  margin: 0;
+  line-height: 1.3;
+}
+
+.prompt-modal__title-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.prompt-modal__subtitle {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.45;
+}
+
+.prompt-modal__topic {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+}
+
+.prompt-modal__topic-label {
+  font-size: 0.67rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-secondary);
+}
+
+.prompt-modal__topic-input.field-input {
+  padding-left: 0.75rem;
+}
+
+/* Prompt rows for the open category — single column, card-like buttons. */
+.prompt-modal__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+
+/* Full-width row: label stack + optional topic badges + trailing affordance arrow. */
+.prompt-modal__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  box-shadow: var(--shadow-button);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.prompt-modal__item:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--hover);
+  box-shadow: var(--shadow);
+}
+
+.prompt-modal__item:disabled,
+.prompt-modal__item--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Primary text column (title + description). */
+.prompt-modal__item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.prompt-modal__item-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--navy);
+  flex-wrap: wrap;
+}
+
+.prompt-modal__topic-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+
+.prompt-modal__topic-tag--optional {
+  color: var(--success-text);
+  background: var(--success-light);
+  border: 1px solid var(--success);
+}
+
+.prompt-modal__topic-tag--required {
+  color: var(--error-text);
+  background: var(--error-light);
+  border: 1px solid var(--error-border);
+}
+
+.prompt-modal__item-description {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  margin: 0;
+}
+
+/* Trailing arrow nudges on hover to reinforce clickability. */
+.prompt-modal__item-arrow {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  color: var(--accent-red);
+  transition: transform 0.15s;
+}
+
+.prompt-modal__item:hover:not(:disabled) .prompt-modal__item-arrow {
+  transform: translateX(2px);
+}
+
+.prompt-modal__empty {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 1rem 0;
+}
+
+@media (max-width: 600px) {
+  .prompt-modal__content {
+    padding: 1.2rem 1.1rem 1.4rem;
+    gap: 1rem;
+  }
+}

@@ -181,3 +181,135 @@ class TestAutocompleteEndpoint:
             mock.get_suggestions.side_effect = TypeError("something unexpected")
             response = client.get("/autocomplete", params={"query": "test"})
         assert response.status_code == 500
+
+
+# Builds a mock session whose run() dispatches to canned results keyed by Cypher
+# substring. Routes that issue multiple queries per request need this — the
+# ConnectionsService overrides used elsewhere in this file bypass the DB layer
+# entirely, but /entity/info uses SessionDep directly with two consecutive queries.
+def _mock_session_with_queries(query_results: dict[str, list[dict]]):
+    mock_session = MagicMock()
+
+    def run(query, **_kwargs):
+        result = MagicMock()
+        for fragment, rows in query_results.items():
+            if fragment in query:
+                result.data.return_value = rows
+                return result
+        result.data.return_value = []
+        return result
+
+    mock_session.run.side_effect = run
+    return mock_session
+
+
+class TestEntityInfoEndpoint:
+    def _request(self, client, app, label_rows, info_rows, entity_id="p1", entity_type="person"):
+        # Override get_session because SessionDep resolves to it. Overriding get_driver
+        # alone (as the module-level `app` fixture does) does not intercept the session
+        # path — get_session() calls get_driver() as a plain function, not via Depends.
+        from app.repositories.driver import get_session
+
+        session = _mock_session_with_queries(
+            {"AS rawName": label_rows, "AS departments": info_rows}
+        )
+        app.dependency_overrides[get_session] = lambda: session
+        try:
+            return client.get(
+                "/entity/info",
+                params={"entity_id": entity_id, "entity_type": entity_type},
+            )
+        finally:
+            app.dependency_overrides.pop(get_session, None)
+
+    def test_returns_uu_person_with_department(self, client, app):
+        response = self._request(
+            client,
+            app,
+            label_rows=[{"rawName": "Doe, J."}],
+            info_rows=[
+                {
+                    "departments": ["Dep Filosofie en Religiewetenschap (F&R)"],
+                    "is_uu": True,
+                    "orcids": ["0000-0001-2345-6789"],
+                    "openalex_ids": ["A123"],
+                }
+            ],
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["author_id"] == "p1"
+        assert data["name"] == "Doe, J."
+        assert data["departments"] == ["Dep Filosofie en Religiewetenschap (F&R)"]
+        assert "faculty" not in data
+        assert data["organization"] is None
+        assert data["orcid"] == "0000-0001-2345-6789"
+        assert data["openalex_id"] == "A123"
+
+    def test_returns_multiple_departments_sorted(self, client, app):
+        response = self._request(
+            client,
+            app,
+            label_rows=[{"rawName": "Doe, J."}],
+            info_rows=[
+                {
+                    "departments": ["Dep Earth Simulation Lab", "Dep Aardwetenschappen"],
+                    "is_uu": True,
+                    "orcids": [],
+                    "openalex_ids": [],
+                }
+            ],
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["departments"] == ["Dep Aardwetenschappen", "Dep Earth Simulation Lab"]
+        assert data["organization"] is None
+        assert data["orcid"] is None
+
+    def test_non_uu_person_without_openalex_has_no_organization(self, client, app):
+        response = self._request(
+            client,
+            app,
+            label_rows=[{"rawName": "Smith, A."}],
+            info_rows=[
+                {
+                    "departments": [],
+                    "is_uu": False,
+                    "orcids": ["0000-0002-9802-2683"],
+                    "openalex_ids": [],
+                }
+            ],
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["departments"] == []
+        assert "faculty" not in data
+        assert data["organization"] is None
+
+    def test_404_when_person_not_found(self, client, app):
+        response = self._request(client, app, label_rows=[], info_rows=[])
+        assert response.status_code == 404
+
+    def test_422_for_organization_entity_type(self, client, app):
+        response = self._request(
+            client,
+            app,
+            label_rows=[{"rawName": "ignored"}],
+            info_rows=[],
+            entity_type="organization",
+        )
+        assert response.status_code == 422
+
+    def test_500_on_unexpected_db_error(self, client, app):
+        from app.repositories.driver import get_session
+
+        mock_session = MagicMock()
+        mock_session.run.side_effect = RuntimeError("db down")
+        app.dependency_overrides[get_session] = lambda: mock_session
+        try:
+            response = client.get(
+                "/entity/info", params={"entity_id": "p1", "entity_type": "person"}
+            )
+        finally:
+            app.dependency_overrides.pop(get_session, None)
+        assert response.status_code == 500

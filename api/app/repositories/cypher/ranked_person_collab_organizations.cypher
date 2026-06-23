@@ -2,18 +2,15 @@
 // University within the Software Project course.
 // © Copyright Utrecht University (Department of Information and Computing Sciences)
 
-// Returns organizations that collaborators of the given person belong to,
-// excluding the person's own organizations, ranked by shared publication count.
-MATCH (root:RicgraphNode {value: $rootValue})
-OPTIONAL MATCH (root)-[:LINKS_TO]-(own_org:RicgraphNode {category: 'organization'})
-WITH root, collect(own_org) AS own_orgs
-MATCH (root)-[:LINKS_TO]-(pub:RicgraphNode {name: 'DOI'})
-      -[:LINKS_TO]-(other:RicgraphNode {name: 'person-root'})
-      -[:LINKS_TO]-(org:RicgraphNode {category: 'organization'})
-WHERE other <> root
-  AND NOT org IN own_orgs
-  AND NOT coalesce(pub.category, '') IN $excludeCategories
-WITH DISTINCT org, count(DISTINCT pub) AS sharedPubs
-RETURN org.value AS name, sharedPubs
-ORDER BY sharedPubs DESC
+// Organizations that collaborators of the given person belong to, excluding the
+// person's own organizations, ranked by summed pairwise co-authored output count.
+MATCH (root:Person {id: $rootValue})
+OPTIONAL MATCH (root)-[:AFFILIATED_WITH]->(own:Organization)
+WITH root, collect(DISTINCT own) AS ownOrgs
+MATCH (root)-[c:CO_AUTHORED]-(other:Person)-[:AFFILIATED_WITH]->(org:Organization)
+WHERE NOT org IN ownOrgs
+WITH org, sum(c.n_outputs) AS sharedPubs, max(c.last_year) AS lastYear
+RETURN org.name AS name, org.id AS organization_id,
+       coalesce(org.is_uu, false) AS is_internal, sharedPubs
+ORDER BY sharedPubs DESC, lastYear DESC, name ASC
 LIMIT $limit

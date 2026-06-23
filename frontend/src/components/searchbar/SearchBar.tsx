@@ -9,8 +9,9 @@ import { searchEntities } from "../../api";
 import { IconOrganization, IconPerson, IconSearch } from "../../assets/icons";
 import ExpandableTruncatedText from "../common/ExpandableTruncatedText";
 import "./SearchBar.css";
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import { resetBreadcrumb, pushBreadcrumb } from "../../hooks/useBreadcrumb";
+import { useIsMobile } from "../../hooks/useMediaQuery";
 
 
 
@@ -19,32 +20,58 @@ import { resetBreadcrumb, pushBreadcrumb } from "../../hooks/useBreadcrumb";
  */
 const SearchBar = () => {
   const { t } = useTranslation();
+  // Narrow viewports use a short placeholder so the hint stays readable in the field.
+  const isMobile = useIsMobile();
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<EntityRef[]>([]);
   const [loading, setLoading] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [highlightedSuggestionIndex, setHighlightedSuggestionIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
-  const dropdownRef = useRef<HTMLUListElement>(null);
+  /** Wraps both the listbox and the empty-state panel so outside-click and positioning stay correct. */
+  const suggestionsPanelRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Guards against out-of-order responses (fast typing) and identical refetches
+  // (trailing spaces), which made results jump around between keystrokes.
+  const fetchSeqRef = useRef(0);
+  const lastQueryRef = useRef("");
   const navigate = useNavigate();
 
+  // True when the listbox or the empty-state card should be visible (excludes loading-only gaps).
+  const suggestionPanelOpen =
+    showDropdown &&
+    (suggestions.length > 0 ||
+      (query.trim().length >= 2 && !loading && suggestions.length === 0));
+
   const fetchSuggestions = useCallback(async (searchQuery: string) => {
-    if (searchQuery.trim().length < 2) {
+    // Whitespace differences ("hooft" vs "hooft ") are the same search.
+    const normalized = searchQuery.trim().replace(/\s+/g, " ");
+    if (normalized.length < 2) {
+      lastQueryRef.current = "";
       setSuggestions([]);
       setShowDropdown(false);
       return;
     }
+    if (normalized === lastQueryRef.current) return;
+    lastQueryRef.current = normalized;
 
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
-      const results = await searchEntities(searchQuery);
+      const results = await searchEntities(normalized);
+      // A newer keystroke superseded this request — drop the stale response so
+      // results never flick back to an older query's hits.
+      if (seq !== fetchSeqRef.current) return;
       setSuggestions(results);
-      setShowDropdown(results.length > 0);
+      // Keep the panel open on zero hits so the empty state (hint to broaden the query) is visible.
+      setShowDropdown(true);
     } catch {
+      if (seq !== fetchSeqRef.current) return;
       setSuggestions([]);
+      setShowDropdown(false);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   }, []);
 
@@ -62,18 +89,28 @@ const SearchBar = () => {
     }, 300);
   };
 
-  const handleSelect = (entity: EntityRef) => {
-    setQuery("");
-    setSuggestions([]);
-    setShowDropdown(false);
-    setHighlightedSuggestionIndex(-1);
-    resetBreadcrumb();
-    pushBreadcrumb(entity);
-    navigate(`/${entity.type}/${entity.id}`);
+  const handleSelect = (entity: EntityRef, e?: React.MouseEvent) => {
+    // Only handle navigation if this selection was done via keyboard or using the mouse to open in this tab (no ctrl click)
+    if (!e || !(e.ctrlKey || e.metaKey || e.button === 1)) {
+      setQuery("");
+      // Keep the input visually empty after selection because the chosen
+      // entity is rendered below as a dedicated chip-like row.
+      setSuggestions([]);
+      setShowDropdown(false);
+      setHighlightedSuggestionIndex(-1);
+      resetBreadcrumb();
+      pushBreadcrumb(entity);
+      if (!e) navigate(`/${entity.type}/${entity.id}`);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!showDropdown || suggestions.length === 0) return;
+    if (e.key === "Escape" && suggestionPanelOpen) {
+      setShowDropdown(false);
+      setHighlightedSuggestionIndex(-1);
+      return;
+    }
+    if (!suggestionPanelOpen || suggestions.length === 0) return;
 
     switch (e.key) {
       case "ArrowDown":
@@ -92,10 +129,6 @@ const SearchBar = () => {
           handleSelect(suggestions[highlightedSuggestionIndex]);
         }
         break;
-      case "Escape":
-        setShowDropdown(false);
-        setHighlightedSuggestionIndex(-1);
-        break;
       default:
         break;
     }
@@ -103,11 +136,12 @@ const SearchBar = () => {
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
+      const t = event.target as Node;
       if (
         inputRef.current &&
-        !inputRef.current.contains(event.target as Node) &&
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
+        !inputRef.current.contains(t) &&
+        suggestionsPanelRef.current &&
+        !suggestionsPanelRef.current.contains(t)
       ) {
         setShowDropdown(false);
       }
@@ -126,12 +160,12 @@ const SearchBar = () => {
   }, []);
 
   useEffect(() => {
-    if (highlightedSuggestionIndex >= 0 && dropdownRef.current) {
-      const activeElement = dropdownRef.current.children[
+    if (highlightedSuggestionIndex >= 0 && listRef.current) {
+      const activeElement = listRef.current.children[
         highlightedSuggestionIndex
       ] as HTMLElement;
       if (activeElement) {
-        activeElement.scrollIntoView({ block: "nearest", behavior: "smooth"});
+        activeElement.scrollIntoView({ block: "nearest" });
       }
     }
   }, [highlightedSuggestionIndex]);
@@ -150,89 +184,106 @@ const SearchBar = () => {
       </label>
 
       <div className="search-input-container">
+        <IconSearch className="search-icon" />
         <input
           ref={inputRef}
           id="entity-search"
           type="text"
-          // Keep the input visually empty after selection because the chosen
-          // entity is rendered below as a dedicated chip-like row.
           value={query}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
           onFocus={() => {
-            if (suggestions.length > 0) setShowDropdown(true);
+            if (query.trim().length >= 2) {
+              void fetchSuggestions(query);
+            }
           }}
-          placeholder={t("searchbar.placeholder")}
-          className={"search-input"}
+          placeholder={
+            isMobile ? t("searchbar.placeholderShort") : t("searchbar.placeholder")
+          }
+          className="field-input search-input"
           role="combobox"
-          aria-expanded={showDropdown}
+          aria-expanded={suggestionPanelOpen}
           aria-haspopup="listbox"
-          aria-controls="search-suggestions"
+          aria-controls={
+            suggestionPanelOpen ? "search-suggestions-panel" : undefined
+          }
           aria-activedescendant={
             highlightedSuggestionIndex >= 0 ? `suggestion-${highlightedSuggestionIndex}` : undefined
           }
           autoComplete="off"
         />
-        {loading ? (
+        {loading && (
           <span
             className="search-spinner"
-            aria-label={t("leftPanel.loading")}
+            aria-label={t("searchbar.loading")}
           />
-        ) : (
-          <IconSearch className="search-icon" />
         )}
       </div>
 
-      {showDropdown && suggestions.length > 0 && (
-        <ul
-          ref={dropdownRef}
-          id="search-suggestions"
-          className="suggestions-dropdown"
-          role="listbox"
-          aria-label={t("leftPanel.searchSuggestions")}
+      {suggestionPanelOpen && (
+        <div
+          ref={suggestionsPanelRef}
+          id="search-suggestions-panel"
+          className="search-suggestions-panel"
         >
-          {suggestions.map((suggestion, index) => (
-            <li
-              key={`${suggestion.type}:${suggestion.id}`}
-              id={`suggestion-${index}`}
-              role="option"
-              aria-selected={index === highlightedSuggestionIndex}
-              className={`suggestion-item ${index === highlightedSuggestionIndex ? "active" : ""}`}
-              onClick={() => handleSelect(suggestion)}
-              onMouseEnter={() => setHighlightedSuggestionIndex(index)}
+          {suggestions.length > 0 ? (
+            <ul
+              ref={listRef}
+              id="search-suggestions"
+              className="suggestions-dropdown"
+              role="listbox"
+              aria-label={t("searchbar.searchSuggestions")}
             >
-              <span className={`entity-type-badge ${suggestion.type}`}>
-                {renderEntityIcon(suggestion.type)}
-              </span>
-              <div className="suggestion-content">
-                <ExpandableTruncatedText
-                  className="suggestion-label"
-                  text={suggestion.label}
-                  lines={2}
-                  expandLabel={t("leftPanel.showFullName")}
-                  collapseLabel={t("leftPanel.hideFullName")}
-                />
-                {suggestion.extra && (
-                  <ExpandableTruncatedText
-                    className="suggestion-extra"
-                    text={suggestion.extra}
-                    lines={2}
-                    expandLabel={t("leftPanel.showFullName")}
-                    collapseLabel={t("leftPanel.hideFullName")}
-                  />
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+              {suggestions.map((suggestion, index) => (
+                <li
+                  key={`${suggestion.type}:${suggestion.id}`}
+                  className={`suggestion-item ${index === highlightedSuggestionIndex ? "active" : ""}`}
+                  onMouseEnter={() => setHighlightedSuggestionIndex(index)}
+                >
+                  <Link
+                    id={`suggestion-${index}`}
+                    role="option"
+                    aria-selected={index === highlightedSuggestionIndex}
+                    to={`/${suggestion.type}/${suggestion.id}`}
+                    onClick={(e) => handleSelect(suggestion, e)}
+                  >
+                    <span className={`entity-type-badge ${suggestion.type}`}>
+                      {renderEntityIcon(suggestion.type)}
+                    </span>
+                    <div className="suggestion-content">
+                      <ExpandableTruncatedText
+                        className="suggestion-label"
+                        text={suggestion.label}
+                        lines={2}
+                        expandLabel={t("searchbar.showFullName")}
+                        collapseLabel={t("searchbar.hideFullName")}
+                      />
+                      {suggestion.extra && (
+                        <ExpandableTruncatedText
+                          className="suggestion-extra"
+                          text={suggestion.extra}
+                          lines={2}
+                          expandLabel={t("searchbar.showFullName")}
+                          collapseLabel={t("searchbar.hideFullName")}
+                        />
+                      )}
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div
+              className="no-results"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="no-results-title">{t("searchbar.noResults")}</div>
+              <div className="no-results-hint">{t("searchbar.noResultsHint")}</div>
+            </div>
+          )}
+        </div>
       )}
-
-      {showDropdown &&
-        query.length >= 2 &&
-        suggestions.length === 0 &&
-        !loading && (
-          <div className="no-results">{t("leftPanel.noResults")}</div>
-        )}
     </div>
   );
 };

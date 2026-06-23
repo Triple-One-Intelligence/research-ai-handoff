@@ -3,6 +3,7 @@
 # © Copyright Utrecht University (Department of Information and Computing Sciences)
 
 import logging
+import unicodedata
 from typing import Annotated
 
 from fastapi import Depends
@@ -10,7 +11,6 @@ from fastapi import Depends
 from app.config import settings
 from app.exceptions import InvalidQueryError
 from app.repositories.autocomplete import AutocompleteRepository, RankingWeights
-from app.repositories.driver import FULLTEXT_INDEX_NAME
 from app.schemas.entities import AutocompleteSuggestion, Suggestions
 from app.services.interfaces import AbstractAutocompleteService
 from app.utils.lucene import build_lucene_query, normalize_query_for_index
@@ -43,6 +43,8 @@ def _ranking_weights() -> RankingWeights:
         "brevity_short_weight": settings.AUTOCOMPLETE_BREVITY_SHORT_WEIGHT,
         "brevity_medium_weight": settings.AUTOCOMPLETE_BREVITY_MEDIUM_WEIGHT,
         "ft_score_multiplier": settings.AUTOCOMPLETE_FT_SCORE_MULTIPLIER,
+        "popularity_weight": settings.AUTOCOMPLETE_POPULARITY_WEIGHT,
+        "internal_weight": settings.AUTOCOMPLETE_INTERNAL_WEIGHT,
     }
 
 
@@ -66,7 +68,10 @@ class AutocompleteService(AbstractAutocompleteService):
         if len(cleaned) < 2:
             raise InvalidQueryError("Query must be at least 2 characters long.")
 
-        normalized = normalize_query_for_index(cleaned)
+        # Fold diacritics so 'gröne' and 'grone' find the same people; matching
+        # runs against the precomputed search_ascii property and the raw names.
+        folded = unicodedata.normalize("NFKD", cleaned).encode("ascii", "ignore").decode()
+        normalized = normalize_query_for_index(folded or cleaned)
         keywords = [kw.lower() for kw in normalized.split() if kw.strip()]
         if not keywords:
             return Suggestions(suggestions=[])
@@ -74,18 +79,31 @@ class AutocompleteService(AbstractAutocompleteService):
         clean_query = " ".join(keywords)
         lucene_query = build_lucene_query(keywords)
 
+        # Over-fetch: deduplication collapses unmerged name fragments AFTER the
+        # query limit, and the final list is recomposed internal-first — both
+        # need spare rows so the dropdown always fills up to `limit`.
+        fetch_limit = max(limit * 5, 30)
         rows = self.repo.search(
-            index_name=FULLTEXT_INDEX_NAME,
             lucene_query=lucene_query,
             keywords=keywords,
             first_keyword=keywords[0],
             clean_query=clean_query,
-            limit=limit,
-            fulltext_candidate_limit=_effective_fulltext_candidate_limit(limit),
+            limit=fetch_limit,
+            fulltext_candidate_limit=_effective_fulltext_candidate_limit(fetch_limit),
             ranking_weights=_ranking_weights(),
         )
 
-        suggestions: list[AutocompleteSuggestion] = []
+        # Unmerged OpenAlex author fragments produce visually identical rows
+        # ("Gerard 't Hooft" twice); keep only the best-ranked entry per
+        # (type, folded name). The hidden fragments stay reachable via the
+        # canonical entity's collaborator lists.
+        #
+        # UU entities always rank above external ones in the dropdown — text
+        # relevance orders entries only WITHIN each group, so an external with
+        # a slightly better score can never push an internal match out of view.
+        internal_hits: list[AutocompleteSuggestion] = []
+        external_hits: list[AutocompleteSuggestion] = []
+        seen_names: set[tuple[str, str]] = set()
         for row in rows:
             row_id = row.get("id")
             display_name = row.get("displayName")
@@ -96,8 +114,29 @@ class AutocompleteService(AbstractAutocompleteService):
             if row_type not in {"person", "organization"}:
                 log.warning("Autocomplete row has unexpected type %r — skipping.", row.get("type"))
                 continue
-            suggestions.append(
-                AutocompleteSuggestion(id=row_id, type=row_type, name=display_name)
+            folded = (
+                unicodedata.normalize("NFKD", display_name)
+                .encode("ascii", "ignore")
+                .decode()
+                .lower()
+                .replace(".", " ")
             )
+            name_key = (str(row_type), " ".join(folded.split()))
+            if name_key in seen_names:
+                continue
+            seen_names.add(name_key)
+            suggestion = AutocompleteSuggestion(
+                id=row_id,
+                type=row_type,
+                name=display_name,
+                is_internal=bool(row.get("is_internal", True)),
+            )
+            if suggestion.is_internal:
+                internal_hits.append(suggestion)
+            else:
+                external_hits.append(suggestion)
+            if len(internal_hits) >= limit:
+                break
 
-        return Suggestions(suggestions=suggestions)
+        composed = (internal_hits + external_hits)[:limit]
+        return Suggestions(suggestions=composed)

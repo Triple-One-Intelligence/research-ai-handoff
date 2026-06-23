@@ -189,11 +189,13 @@ class TestEnsureFulltextIndexes:
         driver.ensure_fulltext_indexes(mock_driver)
 
         calls = mock_session.run.call_args_list
-        # Should still be idempotent: CREATE IF NOT EXISTS + await all indexes
-        assert len(calls) == 2
-        assert "CREATE FULLTEXT INDEX" in calls[0][0][0]
-        assert "IF NOT EXISTS" in calls[0][0][0]
-        assert calls[1][0][0] == "CALL db.awaitIndexes()"
+        # Should still be idempotent: three CREATE IF NOT EXISTS (person_name,
+        # org_name, output_text) + await all indexes
+        assert len(calls) == 4
+        for call in calls[:3]:
+            assert "CREATE FULLTEXT INDEX" in call[0][0]
+            assert "IF NOT EXISTS" in call[0][0]
+        assert calls[3][0][0] == "CALL db.awaitIndexes()"
 
 
 class TestValidatePropertyName:

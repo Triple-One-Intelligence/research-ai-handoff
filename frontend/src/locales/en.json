@@ -1,46 +1,139 @@
 {
+  "notFound": {
+    "title": "Page not found",
+    "description": "The page you are looking for does not exist or has been moved.",
+    "homeButton": "Back to home"
+  },
   "header": {
-    "title": "Research AI Assistant"
+    "title": "Research AI Assistant",
+    "docsLink": "How it works"
+  },
+  "documentation": {
+    "navAriaLabel": "Documentation",
+    "goBack": "Back"
   },
   "searchbar": {
     "placeholder": "Search for a person or organization...",
-    "label": "Search organization or person"
-  },
-  "leftPanel": {
-    "executiveSummary": "Executive Summary",
-    "laymanSummary": "Narrative Profile",
-    "cv": "NWO Style CV",
-    "topOrganizations": "Top 5 Collaborating Organizations",
-    "topOrganizationsOrganization": "Related Organizations",
-    "topCollaborators": "Top Collaboration Partners",
-    "topCollaboratorsOrganization": "Top Collaborating People",
-    "recentPublications": "Recent Publications",
-    "promptPlaceholder": "Write your question or instruction for the LLM…",
-    "askButton": "Ask the LLM",
-    "stopButton": "Stop",
-    "askButtonGenerating": "Generating...",
-    "noResults": "No results found",
-    "clearSelection": "Clear selection",
-    "searchSuggestions": "Search suggestions",
+    "placeholderShort": "Search",
+    "placeholderFull": "Search for a researcher, organization, or publication...",
+    "label": "Search organization or person",
     "loading": "Loading",
+    "searchSuggestions": "Search suggestions",
+    "noResults": "No results found",
+    "noResultsHint": "Try a shorter or more general search term.",
     "showFullName": "Show full text",
     "hideFullName": "Hide full text"
   },
-  "middlePanel": {
+  "breadcrumb": {
+    "home": "Home"
+  },
+  "entity": {
+    "description": "Explore research connections, publications, and organizational relationships.",
+    "externalNoticeTitle": "Not in the university database.",
+    "externalNoticeBody": "This researcher is not in the Utrecht University database. We only have limited public information about them, so details may be missing or incomplete.",
+    "externalPromptsDisabled": "AI answers are turned off here — there is not enough information for a reliable answer.",
+    "externalNoticeBodyOrg": "This organisation is not in the Utrecht University database. We only have limited public information about it, so details may be missing or incomplete."
+  },
+  "prompts": {
+    "laymanSummary": "Narrative Profile",
+    "cv": "NWO Style CV",
+    "topOrganizations": "Top Collaborating Organizations",
+    "topOrganizationsOrganization": "Related Organizations",
+    "topCollaborators": "Top External Collaboration Partners",
+    "topCollaboratorsOrganization": "Top External Collaborating People",
+    "recentPublications": "Recent Publications",
+    "recentPublicationsByTopic": "Recent Publications on Topic",
+    "outputMatchingOnSubject": "All Output on Subject",
+    "topResearchTopics": "Top 5 Research Topics",
+    "topExternalCollaborationsOnSubject": "External Collaborations on Subject",
+    "externalCollaborationPartners": "Suggest External Partners",
+    "topicExperts": "Find Experts on Topic",
+    "promptPlaceholder": "Write your question or instruction for the LLM…",
+    "topicPlaceholder": "Topic — e.g. machine learning, climate change",
+    "categories": {
+      "profiles": "Profiles & Summaries",
+      "profilesDescription": "Summaries, narrative profiles, and CVs",
+      "collaborations": "Collaborations",
+      "collaborationsDescription": "Collaborating people, organizations, and partners",
+      "publications": "Publications",
+      "publicationsDescription": "Recent publications and topic-matched output",
+      "general": "General",
+      "generalDescription": "Other organisation-wide lookups"
+    },
+    "modal": {
+      "openCategory": "Open category {{name}}",
+      "close": "Close",
+      "run": "Run",
+      "topicLabel": "Topic",
+      "topicRequiredBadge": "Topic required",
+      "topicOptionalBadge": "Topic optional",
+      "topicRequiredHint": "Enter a topic to use this prompt.",
+      "topicPlaceholder": "Enter a topic: e.g. machine learning",
+      "emptyCategory": "No prompts available in this category."
+    },
+    "tooltips": {
+      "laymanSummary": "Generate an accessible narrative profile in plain language for a general audience, focused on what the work is about and why it matters.",
+      "cv": "Generate a professional NWO-style academic CV in Markdown, grouped by research areas, selected publications, affiliations, and collaborations.",
+      "topOrganizations": "Top collaborating organizations for this person, ranked by shared publications.",
+      "topOrganizationsOrganization": "List organizations related to this one via shared members or collaborations.",
+      "topCollaborators": "Top external collaboration partners for this person, ranked by shared publications.",
+      "topCollaboratorsOrganization": "Top external people who collaborate with members of this organization, ranked by shared publications.",
+      "recentPublications": "List up to 8 of the most recent publications, newest first. Within each publication, show title, year, type, summary, authors, and DOI each on its own line; separate publications with a blank line. If a topic is provided, prioritize publications relevant to that topic.",
+      "recentPublicationsByTopic": "List up to 8 of the most recent publications that match the topic in the field below, newest first. Within each publication, show title, year, type, summary, authors, and DOI each on its own line; separate publications with a blank line.",
+      "outputMatchingOnSubject": "List every publication in the entity's catalogue that is relevant to the subject in the topic field.",
+      "topResearchTopics": "Identify the top 5 research topics this entity works on, grounded in their publication titles and abstracts.",
+      "topExternalCollaborationsOnSubject": "Top external collaboration partners on the subject in the topic field, ranked by shared publications.",
+      "externalCollaborationPartners": "People: external researchers with similar topics to this person's publications. Organisations: external people who publish most often with your members.",
+      "topicExperts": "Find members of the selected organization who most align with this topic.",
+      "requiresTopic": "Tip: this prompt works best when you fill in the topic field below.",
+      "docsReference": "See the \"{{link}}\" button for a full guide."
+    }
+  },
+  "buttons": {
+    "stopButton": "Stop",
+    "search": "Search"
+  },
+  "outputbox": {
     "header": "AI Output",
-    "outputPlaceholder": "Select a prompt in the left panel to generate a response",
-    "summaryLoading": "Generating summary…"
+    "titleWithFocus": "{{label}} with focus on \"{{topic}}\"",
+    "outputPlaceholder": "Select a prompt to generate a response",
+    "summaryLoading": "Generating summary…",
+    "generating": "Generating response…",
+    "modelThinkingLive": "The model is thinking… {{seconds}}s, {{words}} words of reasoning so far",
+    "reasoningTitle": "Model reasoning",
+    "deleteResponse": "Delete",
+    "responseDeleted": "Response deleted.",
+    "undoDelete": "Undo",
+    "referencesHeading": "References",
+    "showAllSources": "Show all {{count}} sources",
+    "hideUnusedSources": "Hide unused sources",
+    "unusedSourceTag": "unused",
+    "unusedSourceTooltip": "This document was available in the AI's context but was not explicitly cited in the answer.",
+    "openSourceTitle": "Open source",
+    "jumpToReference": "Jump to reference [{{n}}]",
+    "unknownSourceTitle": "Document [{{n}}] (title not provided)",
+    "showAllUsedSources": "Show all used ({{count}})",
+    "collapseUsedSources": "Show fewer",
+    "showUnusedSources": "Show unused ({{count}})"
   },
   "errors": {
     "networkError": "Unable to reach the server. Please check your connection.",
     "serviceUnavailable": "The service is temporarily unavailable. Please try again later.",
     "aiServiceError": "The AI service encountered an error. Please try again.",
     "serverError": "An unexpected server error occurred. Please try again later.",
+    "clientError": "The request could not be completed.",
+    "notFound": "The requested resource was not found",
+    "unauthorized": "Authentication required",
+    "forbidden": "You do not have permission for this action",
+    "conflict": "This action conflicts with the current state",
+    "validationError": "Invalid input",
+    "tooManyRequests": "Too many requests. Please wait and try again.",
     "generationFailed": "Text generation failed. Please try again.",
-    "unknown": "An unexpected error occurred."
+    "unknown": "An unexpected error occurred.",
+    "copyFailed": "Could not copy to clipboard."
   },
   "rightPanel": {
-    "selectEntity": "Select a person or organization in the left column to see connections",
+    "selectEntity": "Select a person or organization to see connections",
     "loadingConnections": "Loading connections...",
     "loadMore": "Load more",
     "loadingMore": "Loading...",
@@ -48,6 +141,7 @@
     "loadFailedFallback": "Failed to load connections",
     "retry": "Try again",
     "title": "Connections",
+    "connectionsOverview": "Connections overview",
     "entityTypePerson": "Person",
     "entityTypeOrganization": "Organization",
     "publicationFilterOptions": "Filter options",
@@ -58,15 +152,40 @@
     "sortTitleDesc": "Title (Z–A)",
     "categoryLabel": "Category",
     "categoryAll": "All categories",
+    "yearLabel": "Year",
     "yearFrom": "Year from",
     "yearTo": "Year to",
+    "yearFromInline": "From:",
+    "yearToInline": "To:",
+    "filterSourcesLoading": "Loading sources… filter applies once they're in.",
     "sortCollaborators": "Sort collaborators",
     "sortMembers": "Sort members",
     "sortOrganizations": "Sort organizations",
     "nameAsc": "Name (A–Z)",
     "nameDesc": "Name (Z–A)",
+    "outputsDesc": "Most research outputs",
+    "partOfChain": "part of {{chain}}",
+    "orgTypes": {
+      "education": "Educational institution",
+      "healthcare": "Healthcare organisation",
+      "company": "Company",
+      "archive": "Archive / museum",
+      "nonprofit": "Non-profit",
+      "government": "Government",
+      "facility": "Research facility",
+      "funder": "Research funder",
+      "other": "Organisation"
+    },
+    "parentOrgsGroup": "Parent organisation",
+    "subOrgsGroup": "Sub-organisations",
+    "partnerOrgsGroup": "Connected via shared researchers",
+    "sharedDesc": "Most shared publications",
+    "recentCollabDesc": "Most recent collaboration",
+    "searchByName": "Search by name…",
+    "searchByTitle": "Search by title…",
     "noFilterMatches": "No items match your filter.",
     "emptyCollaborators": "No collaborators linked.",
+    "emptyExternalCollaborators": "No external collaborators found.",
     "emptyPublications": "No publications linked.",
     "emptyOrganizations": "No organizations linked.",
     "emptyMembers": "No members linked.",
@@ -74,6 +193,12 @@
     "openDoiNewTab": "Open DOI in new tab",
     "doiCopied": "Copied",
     "collaborators": "Collaborators",
+    "internalCollaborators": "Internal colleagues",
+    "externalCollaborators": "External collaborators",
+    "externalPersonTooltip": "Not in the university database — limited information",
+    "externalOrgTooltip": "Not in the university database — limited information",
+    "internalOrganizations": "UU organizations",
+    "externalOrganizations": "External organizations",
     "publications": "Publications",
     "organizations": "Organizations",
     "members": "Members",
@@ -82,7 +207,49 @@
     "loadedCountExact": "{{count}} loaded",
     "showFullName": "Show full text",
     "hideFullName": "Hide full text",
-    "mentionedEntities": "Sources in text",
-    "emptyMentionedEntities": "No sources mentioned in the AI output."
+    "currentAffiliation": "current"
+  },
+  "publication": {
+    "viewDetails": "View publication details: {{title}}",
+    "close": "Close",
+    "loading": "Loading details…",
+    "error": "Could not load details.",
+    "authors": "Authors",
+    "abstract": "Abstract",
+    "doi": "DOI"
+  },
+  "personInfo": {
+    "department": "Department",
+    "departments": "Departments",
+    "organization": "Organization",
+    "uu_name": "Utrecht University",
+    "orcid": "ORCID",
+    "alsoKnownAs": "Also known as",
+    "outputs": "Research outputs",
+    "scopus": "Scopus",
+    "affiliationHistory": "Affiliations",
+    "currentAffiliations": "Current affiliations",
+    "pastAffiliations": "Past affiliations",
+    "showMore": "More details",
+    "showLess": "Fewer details"
+  },
+  "demoBanner": {
+    "message": "Demo mode — running on the new research graph database. Data may be incomplete; for research and evaluation only.",
+    "harvesting": "The database is offline for a scheduled re-harvest. Results may be incomplete or unavailable until the new data is loaded."
+  },
+  "modelSelector": {
+    "label": "AI Model",
+    "loading": "Loading…",
+    "badgeNew": "New",
+    "badgeOld": "Old"
+  },
+  "thinkingToggle": {
+    "label": "Thinking",
+    "hint": "Stream the model's reasoning into a collapsible panel (slower). Off by default.",
+    "unsupported": "This model does not support thinking"
+  },
+  "debugToggle": {
+    "label": "Debug",
+    "hint": "Show retrieval details (timings, sources, prompt) under each answer"
   }
 }

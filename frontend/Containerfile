@@ -12,5 +12,9 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM docker.io/library/caddy:2
-COPY caddy/Caddyfile /etc/caddy/Caddyfile
+# Which Caddyfile to bake in. Defaults to the dev one (localhost:3000, which
+# forces HTTPS). The prod build passes caddy/Caddyfile.prod (auto_https off,
+# plain :80) so the container serves HTTP directly on its published port.
+ARG CADDYFILE=caddy/Caddyfile
+COPY ${CADDYFILE} /etc/caddy/Caddyfile
 COPY --from=build /src/dist /srv

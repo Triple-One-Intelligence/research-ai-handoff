@@ -103,7 +103,9 @@ class TestParameters:
         assert call_kwargs["first_keyword"] == "henk"
         assert call_kwargs["clean_query"] == "henk boer"
         assert "lucene_query" in call_kwargs
-        assert call_kwargs["limit"] == 5
+        # Over-fetch: dedupe + internal-first composition need spare rows so the
+        # dropdown always fills up to the requested limit (5 -> max(5*5, 30)).
+        assert call_kwargs["limit"] == 30
         # Under-fetch guard: Neo4j fulltext pre-fetch is at least the configured cap and API limit.
         assert call_kwargs["fulltext_candidate_limit"] == 300
         ranking_weights = call_kwargs["ranking_weights"]
